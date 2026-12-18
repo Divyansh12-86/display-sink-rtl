@@ -100,10 +100,21 @@ module display_sink_csr
 
   // APB Read/Write Cycle Detection
   wire apb_write = psel && penable && pwrite;
-  wire apb_read  = psel && !pwrite;
+
+  wire addr_valid = (paddr[11:0] == ADDR_CTRL)     ||
+                    (paddr[11:0] == ADDR_COLOR)    ||
+                    (paddr[11:0] == ADDR_STATUS)   ||
+                    (paddr[11:0] == ADDR_FRAME_CNT)||
+                    (paddr[11:0] == ADDR_IRQ_EN)   ||
+                    (paddr[11:0] == ADDR_IRQ_STAT);
 
   assign pready  = 1'b1; // Zero wait-state register access
-  assign pslverr = 1'b0;
+  assign pslverr = psel && penable && !addr_valid;
+
+  /* verilator lint_off UNUSEDSIGNAL */ // Unused upper bits of 32-bit APB pwdata bus (registers use [11:0])
+  logic [19:0] _unused_pwdata;
+  assign _unused_pwdata = pwdata[31:12];
+  /* verilator lint_on UNUSEDSIGNAL */
 
   // ---------------------------------------------------------------------------
   // APB Write Datapath
@@ -127,14 +138,6 @@ module display_sink_csr
       reg_irq_stat_vsync     <= 1'b0;
       reg_irq_stat_framedone <= 1'b0;
     end else begin
-      // Hardware interrupt trigger
-      if (vsync_posedge) begin
-        reg_irq_stat_vsync <= 1'b1;
-      end
-      if (vsync_negedge) begin
-        reg_irq_stat_framedone <= 1'b1;
-      end
-
       // APB Register Writes
       if (apb_write) begin
         case (paddr[11:0])
@@ -168,70 +171,104 @@ module display_sink_csr
           default: ;
         endcase
       end
+
+      // Hardware interrupt trigger (evaluated after W1C so same-cycle edge is never lost)
+      if (vsync_posedge) begin
+        reg_irq_stat_vsync <= 1'b1;
+      end
+      if (vsync_negedge) begin
+        reg_irq_stat_framedone <= 1'b1;
+      end
     end
   end
 
   // ---------------------------------------------------------------------------
-  // APB Read Datapath
+  // APB Read Datapath (Registered prdata for timing closure)
   // ---------------------------------------------------------------------------
+  logic [31:0] prdata_comb;
+
   always_comb begin
-    prdata = 32'h0;
-    if (apb_read) begin
-      case (paddr[11:0])
-        ADDR_CTRL: begin
-          prdata = {20'd0,
-                    reg_src_res_mode,
-                    reg_fast_sim_en,
-                    reg_ext_sel,
-                    reg_pat_mode,
-                    reg_rate_mode,
-                    reg_res_mode,
-                    reg_enable};
-        end
+    case (paddr[11:0])
+      ADDR_CTRL: begin
+        prdata_comb = {20'd0,
+                      reg_src_res_mode,
+                      reg_fast_sim_en,
+                      reg_ext_sel,
+                      reg_pat_mode,
+                      reg_rate_mode,
+                      reg_res_mode,
+                      reg_enable};
+      end
 
-        ADDR_COLOR: begin
-          prdata = {28'd0,
-                    reg_dither_enable,
-                    reg_gamma_mode,
-                    reg_csc_enable};
-        end
+      ADDR_COLOR: begin
+        prdata_comb = {28'd0,
+                      reg_dither_enable,
+                      reg_gamma_mode,
+                      reg_csc_enable};
+      end
 
-        ADDR_STATUS: begin
-          prdata = {{4'd0, stat_pixel_y}, {4'd0, stat_pixel_x}};
-        end
+      ADDR_STATUS: begin
+        prdata_comb = {{4'd0, stat_pixel_y}, {4'd0, stat_pixel_x}};
+      end
 
-        ADDR_FRAME_CNT: begin
-          prdata = stat_frame_count;
-        end
+      ADDR_FRAME_CNT: begin
+        prdata_comb = stat_frame_count;
+      end
 
-        ADDR_IRQ_EN: begin
-          prdata = {30'd0, reg_irq_en_framedone, reg_irq_en_vsync};
-        end
+      ADDR_IRQ_EN: begin
+        prdata_comb = {30'd0, reg_irq_en_framedone, reg_irq_en_vsync};
+      end
 
-        ADDR_IRQ_STAT: begin
-          prdata = {30'd0, reg_irq_stat_framedone, reg_irq_stat_vsync};
-        end
+      ADDR_IRQ_STAT: begin
+        prdata_comb = {30'd0, reg_irq_stat_framedone, reg_irq_stat_vsync};
+      end
 
-        default: prdata = 32'hDEAD_BEEF;
-      endcase
+      default: prdata_comb = 32'hDEAD_BEEF;
+    endcase
+  end
+
+  always_ff @(posedge pclk or negedge presetn) begin
+    if (!presetn) begin
+      prdata <= 32'h0;
+    end else if (psel && !pwrite) begin
+      prdata <= prdata_comb;
     end
   end
 
   // ---------------------------------------------------------------------------
   // Output Signal Drive
   // ---------------------------------------------------------------------------
-  assign cfg_enable        = reg_enable;
-`ifdef YOSYS
-  assign cfg_res_mode      = reg_res_mode;
-  assign cfg_src_res_mode  = reg_src_res_mode;
-  assign cfg_rate_mode     = reg_rate_mode;
-  assign cfg_pat_mode      = reg_pat_mode;
-`else
-  assign cfg_res_mode      = res_mode_e'(reg_res_mode);
-  assign cfg_src_res_mode  = res_mode_e'(reg_src_res_mode);
-  assign cfg_rate_mode     = rate_mode_e'(reg_rate_mode);
-  assign cfg_pat_mode      = pattern_mode_e'(reg_pat_mode);
-`endif
+  assign cfg_enable = reg_enable;
+
+  function automatic res_mode_e to_res_mode(input logic [1:0] v);
+    case (v)
+      2'b00:   to_res_mode = RES_480P;
+      2'b01:   to_res_mode = RES_720P;
+      default: to_res_mode = RES_1080P;
+    endcase
+  endfunction
+
+  always_comb begin
+    cfg_res_mode     = to_res_mode(reg_res_mode);
+    cfg_src_res_mode = to_res_mode(reg_src_res_mode);
+
+    case (reg_rate_mode)
+      2'b00:   cfg_rate_mode = RATE_24HZ;
+      2'b01:   cfg_rate_mode = RATE_30HZ;
+      2'b10:   cfg_rate_mode = RATE_45HZ;
+      default: cfg_rate_mode = RATE_60HZ;
+    endcase
+
+    case (reg_pat_mode)
+      3'b000:  cfg_pat_mode = PAT_COLORBARS;
+      3'b001:  cfg_pat_mode = PAT_GRAYSCALE;
+      3'b010:  cfg_pat_mode = PAT_GEOMETRY;
+      3'b011:  cfg_pat_mode = PAT_MOTION;
+      3'b100:  cfg_pat_mode = PAT_VIDEO1;
+      3'b101:  cfg_pat_mode = PAT_VIDEO2;
+      default: cfg_pat_mode = PAT_COLORBARS;
+    endcase
+  end
   assign cfg_ext_video_sel = reg_ext_sel;
   assign cfg_fast_sim_en   = reg_fast_sim_en;
 

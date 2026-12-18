@@ -11,8 +11,14 @@
 
 `timescale 1ns / 1ps
 
+`ifdef YOSYS
+`include "display_defs.vh"
+`endif
+
 module pattern_generator_live
+`ifndef YOSYS
   import display_pkg::*;
+`endif
 (
   input  logic          clk,
   input  logic          rst_n,
@@ -30,6 +36,11 @@ module pattern_generator_live
   output logic [7:0]    pixel_g,
   output logic [7:0]    pixel_b
 );
+
+  /* verilator lint_off UNUSEDSIGNAL */ // Frame counter bits [31:8] unused in animation phase computation
+  logic [23:0] _unused_fc;
+  assign _unused_fc = frame_count[31:8];
+  /* verilator lint_on UNUSEDSIGNAL */
 
   // ---------------------------------------------------------------------------
   // Active Screen Boundaries
@@ -55,10 +66,46 @@ module pattern_generator_live
 
   always_comb begin
     case (res_mode)
-      RES_480P:  bar_idx = pixel_x / 12'd80;
-      RES_720P:  bar_idx = pixel_x / 12'd160;
-      RES_1080P: bar_idx = pixel_x / 12'd240;
-      default:   bar_idx = pixel_x / 12'd240;
+      RES_480P: begin
+        if      (pixel_x < 12'd80)  bar_idx = 3'd0;
+        else if (pixel_x < 12'd160) bar_idx = 3'd1;
+        else if (pixel_x < 12'd240) bar_idx = 3'd2;
+        else if (pixel_x < 12'd320) bar_idx = 3'd3;
+        else if (pixel_x < 12'd400) bar_idx = 3'd4;
+        else if (pixel_x < 12'd480) bar_idx = 3'd5;
+        else if (pixel_x < 12'd560) bar_idx = 3'd6;
+        else                        bar_idx = 3'd7;
+      end
+      RES_720P: begin
+        if      (pixel_x < 12'd160)  bar_idx = 3'd0;
+        else if (pixel_x < 12'd320)  bar_idx = 3'd1;
+        else if (pixel_x < 12'd480)  bar_idx = 3'd2;
+        else if (pixel_x < 12'd640)  bar_idx = 3'd3;
+        else if (pixel_x < 12'd800)  bar_idx = 3'd4;
+        else if (pixel_x < 12'd960)  bar_idx = 3'd5;
+        else if (pixel_x < 12'd1120) bar_idx = 3'd6;
+        else                         bar_idx = 3'd7;
+      end
+      RES_1080P: begin
+        if      (pixel_x < 12'd240)  bar_idx = 3'd0;
+        else if (pixel_x < 12'd480)  bar_idx = 3'd1;
+        else if (pixel_x < 12'd720)  bar_idx = 3'd2;
+        else if (pixel_x < 12'd960)  bar_idx = 3'd3;
+        else if (pixel_x < 12'd1200) bar_idx = 3'd4;
+        else if (pixel_x < 12'd1440) bar_idx = 3'd5;
+        else if (pixel_x < 12'd1680) bar_idx = 3'd6;
+        else                         bar_idx = 3'd7;
+      end
+      default: begin
+        if      (pixel_x < 12'd240)  bar_idx = 3'd0;
+        else if (pixel_x < 12'd480)  bar_idx = 3'd1;
+        else if (pixel_x < 12'd720)  bar_idx = 3'd2;
+        else if (pixel_x < 12'd960)  bar_idx = 3'd3;
+        else if (pixel_x < 12'd1200) bar_idx = 3'd4;
+        else if (pixel_x < 12'd1440) bar_idx = 3'd5;
+        else if (pixel_x < 12'd1680) bar_idx = 3'd6;
+        else                         bar_idx = 3'd7;
+      end
     endcase
 
     case (bar_idx)
@@ -74,15 +121,15 @@ module pattern_generator_live
   end
 
   // ---------------------------------------------------------------------------
-  // Pattern 2: Smooth 0-255 Horizontal Grayscale Ramp
+  // Pattern 2: Smooth 0-255 Horizontal Grayscale Ramp (Division-free exact multiplier)
   // ---------------------------------------------------------------------------
   logic [7:0] gray_level;
   always_comb begin
     case (res_mode)
-      RES_480P:  gray_level = (pixel_x * 8'd255) / 12'd639;
-      RES_720P:  gray_level = (pixel_x * 8'd255) / 12'd1279;
-      RES_1080P: gray_level = (pixel_x * 8'd255) / 12'd1919;
-      default:   gray_level = (pixel_x * 8'd255) / 12'd1919;
+      RES_480P:  gray_level = 8'((32'(pixel_x) * 32'd26153) >> 16);
+      RES_720P:  gray_level = 8'((32'(pixel_x) * 32'd52265) >> 18);
+      RES_1080P: gray_level = 8'((32'(pixel_x) * 32'd139337) >> 20);
+      default:   gray_level = 8'((32'(pixel_x) * 32'd139337) >> 20);
     endcase
   end
 
@@ -142,14 +189,27 @@ module pattern_generator_live
 
   logic signed [12:0] diff_x, diff_y;
   logic [11:0] abs_x, abs_y;
-  logic inside_ball;
+  logic        in_y_band_q;
+  logic [12:0] abs_y_sq_q;
+  logic        inside_ball;
 
   always_comb begin
     diff_x = $signed({1'b0, pixel_x}) - $signed({1'b0, ball_x});
     diff_y = $signed({1'b0, pixel_y}) - $signed({1'b0, ball_y});
     abs_x  = diff_x[12] ? 12'(-diff_x) : 12'(diff_x);
     abs_y  = diff_y[12] ? 12'(-diff_y) : 12'(diff_y);
-    inside_ball = ((abs_x * abs_x) + (abs_y * abs_y)) <= (SPRITE_RADIUS * SPRITE_RADIUS);
+    inside_ball = (abs_x <= SPRITE_RADIUS) && in_y_band_q &&
+                  (({7'd0, abs_x[5:0]} * {7'd0, abs_x[5:0]}) + abs_y_sq_q <= 13'd1024);
+  end
+
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+      in_y_band_q <= 1'b0;
+      abs_y_sq_q  <= 13'd0;
+    end else if (pixel_en) begin
+      in_y_band_q <= (abs_y <= SPRITE_RADIUS);
+      abs_y_sq_q  <= {7'd0, abs_y[5:0]} * {7'd0, abs_y[5:0]};
+    end
   end
 
   // ---------------------------------------------------------------------------
@@ -192,7 +252,7 @@ module pattern_generator_live
           PAT_MOTION: begin
             if (inside_ball) begin
               pixel_r <= 8'hFF;
-              pixel_g <= 8'hD7 + frame_count[4:0];
+              pixel_g <= 8'hD7 + {3'b000, frame_count[4:0]};
               pixel_b <= 8'h00;
             end else begin
               pixel_r <= pixel_x[7:0] + frame_count[7:0];

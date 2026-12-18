@@ -16,17 +16,17 @@ module dither_frc (
   input  logic        dither_enable, // 0 = Bypass, 1 = Enable Dithering
   input  logic [31:0] frame_count,
 
-  // Stream Input
-  input  logic [7:0]  in_r,
-  input  logic [7:0]  in_g,
-  input  logic [7:0]  in_b,
+  // Stream Input (10-bit color data from Gamma LUT)
+  input  logic [9:0]  in_r,
+  input  logic [9:0]  in_g,
+  input  logic [9:0]  in_b,
   input  logic [11:0] pixel_x,
   input  logic [11:0] pixel_y,
   input  logic        in_de,
   input  logic        in_hsync,
   input  logic        in_vsync,
 
-  // Stream Output
+  // Stream Output (Dithered 8-bit panel output)
   output logic [7:0]  out_r,
   output logic [7:0]  out_g,
   output logic [7:0]  out_b,
@@ -34,6 +34,11 @@ module dither_frc (
   output logic        out_hsync,
   output logic        out_vsync
 );
+
+  /* verilator lint_off UNUSEDSIGNAL */ // Higher-order coordinate and frame counter bits unused by 2x2 Bayer FRC
+  logic _unused_bits;
+  assign _unused_bits = &{1'b0, pixel_x[11:1], pixel_y[11:1], frame_count[31:1], 1'b0};
+  /* verilator lint_on UNUSEDSIGNAL */
 
   // 2x2 Spatial Bayer Matrix threshold [0..3]
   logic [1:0] bayer_val;
@@ -49,15 +54,17 @@ module dither_frc (
   // Temporal offset toggling phase every frame
   wire [1:0] dither_thresh = bayer_val ^ {2{frame_count[0]}};
 
-  // Helper function to dither channel
-  function automatic logic [7:0] apply_dither(input logic [7:0] val, input logic [1:0] th);
+  // Helper function to dither channel: 10-bit to 8-bit FRC with saturation
+  function automatic logic [7:0] apply_dither(input logic [9:0] val, input logic [1:0] th);
+    logic [7:0] base8;
     begin
-      if (val == 8'hFF)
+      base8 = val[9:2];
+      if (base8 == 8'hFF)
         apply_dither = 8'hFF;
       else if (val[1:0] > th)
-        apply_dither = val + 8'd1;
+        apply_dither = base8 + 8'd1;
       else
-        apply_dither = val;
+        apply_dither = base8;
     end
   endfunction
 
@@ -75,9 +82,9 @@ module dither_frc (
       out_vsync <= in_vsync;
 
       if (!dither_enable) begin
-        out_r <= in_r;
-        out_g <= in_g;
-        out_b <= in_b;
+        out_r <= in_r[9:2];
+        out_g <= in_g[9:2];
+        out_b <= in_b[9:2];
       end else begin
         out_r <= apply_dither(in_r, dither_thresh);
         out_g <= apply_dither(in_g, dither_thresh);

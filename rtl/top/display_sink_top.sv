@@ -143,12 +143,12 @@ module display_sink_top
     .irq               (irq)
   );
 
-  // Switch to software CSR control if any APB write transaction has occurred
+  // Switch to software CSR control only when CTRL (0x000) or COLOR (0x004) is written
   logic apb_written;
   always_ff @(posedge clk or negedge sync_rst_n) begin
     if (!sync_rst_n) begin
       apb_written <= 1'b0;
-    end else if (psel && penable && pwrite) begin
+    end else if (psel && penable && pwrite && (paddr[11:0] == 12'h000 || paddr[11:0] == 12'h004)) begin
       apb_written <= 1'b1;
     end
   end
@@ -218,51 +218,66 @@ module display_sink_top
   // 4. External AXI4-Stream Video Receiver
   // ---------------------------------------------------------------------------
   logic [7:0]  ext_r, ext_g, ext_b;
-  logic [11:0] ext_x, ext_y;
   logic        ext_de, ext_hsync, ext_vsync;
 
+  /* verilator lint_off UNUSEDSIGNAL */ // External AXI receiver raster coordinates unused in top datapath
+  logic [11:0] _unused_axis_x, _unused_axis_y;
+  /* verilator lint_on UNUSEDSIGNAL */
+
+  logic        scaler_ready_out;
+
   axis_video_rx u_axis_rx (
-    .clk           (clk),
-    .rst_n         (sync_rst_n),
-    .enable        (eff_enable),
-    .s_axis_tdata  (s_axis_tdata),
-    .s_axis_tvalid (s_axis_tvalid),
-    .s_axis_tready (s_axis_tready),
-    .s_axis_tuser  (s_axis_tuser),
-    .s_axis_tlast  (s_axis_tlast),
-    .pixel_r       (ext_r),
-    .pixel_g       (ext_g),
-    .pixel_b       (ext_b),
-    .pixel_x       (ext_x),
-    .pixel_y       (ext_y),
-    .de            (ext_de),
-    .hsync         (ext_hsync),
-    .vsync         (ext_vsync)
+    .clk              (clk),
+    .rst_n            (sync_rst_n),
+    .enable           (eff_enable),
+    .s_axis_tdata     (s_axis_tdata),
+    .s_axis_tvalid    (s_axis_tvalid),
+    .s_axis_tready    (s_axis_tready),
+    .s_axis_tuser     (s_axis_tuser),
+    .s_axis_tlast     (s_axis_tlast),
+    .downstream_ready (eff_ext_video_sel ? scaler_ready_out : 1'b1),
+    .pixel_r          (ext_r),
+    .pixel_g          (ext_g),
+    .pixel_b          (ext_b),
+    .pixel_x          (_unused_axis_x),
+    .pixel_y          (_unused_axis_y),
+    .de               (ext_de),
+    .hsync            (ext_hsync),
+    .vsync            (ext_vsync)
   );
 
   // ---------------------------------------------------------------------------
-  // 5. Video Source Multiplexer
+  // 5. Video Source Multiplexer (1-pixel_en delay aligns TCON strobes to live_r/g/b)
   // ---------------------------------------------------------------------------
+  logic tcon_de_d, tcon_hsync_d, tcon_vsync_d;
+
+  always_ff @(posedge clk or negedge sync_rst_n) begin
+    if (!sync_rst_n) begin
+      tcon_de_d    <= 1'b0;
+      tcon_hsync_d <= 1'b0;
+      tcon_vsync_d <= 1'b0;
+    end else if (eff_enable && pixel_en) begin
+      tcon_de_d    <= tcon_de;
+      tcon_hsync_d <= tcon_hsync;
+      tcon_vsync_d <= tcon_vsync;
+    end
+  end
+
   logic [7:0] mux_r, mux_g, mux_b;
-  logic [11:0] mux_x, mux_y;
-  logic        mux_de, mux_hsync, mux_vsync;
+  logic       mux_de, mux_hsync, mux_vsync;
 
   always_comb begin
     if (!eff_ext_video_sel) begin
       mux_r     = live_r;
       mux_g     = live_g;
       mux_b     = live_b;
-      mux_x     = pixel_x;
-      mux_y     = pixel_y;
-      mux_de    = tcon_de;
-      mux_hsync = tcon_hsync;
-      mux_vsync = tcon_vsync;
+      mux_de    = tcon_de_d;
+      mux_hsync = tcon_hsync_d;
+      mux_vsync = tcon_vsync_d;
     end else begin
       mux_r     = ext_r;
       mux_g     = ext_g;
       mux_b     = ext_b;
-      mux_x     = ext_x;
-      mux_y     = ext_y;
       mux_de    = ext_de;
       mux_hsync = ext_hsync;
       mux_vsync = ext_vsync;
@@ -276,11 +291,12 @@ module display_sink_top
   logic       scale_de, scale_hsync, scale_vsync;
 
   wire res_mode_e active_src_res = eff_ext_video_sel ? eff_src_res : eff_res_mode;
+  wire            pipe_en        = eff_ext_video_sel ? eff_enable  : (eff_enable && pixel_en);
 
   scaler_top u_scaler (
     .clk       (clk),
     .rst_n     (sync_rst_n),
-    .enable    (eff_enable),
+    .enable    (pipe_en),
     .src_res   (active_src_res),
     .dst_res   (eff_res_mode), // Scaled to current active panel target resolution
     .in_r      (mux_r),
@@ -294,25 +310,60 @@ module display_sink_top
     .out_b     (scale_b),
     .out_de    (scale_de),
     .out_hsync (scale_hsync),
-    .out_vsync (scale_vsync)
+    .out_vsync (scale_vsync),
+    .ready_out (scaler_ready_out)
   );
 
   // ---------------------------------------------------------------------------
-  // 7. Color, Gamma & Dithering Processing Pipeline
+  // 7. Scaler Output Raster Coordinate Tracking (Aligns Dither to Output Pixels)
+  // ---------------------------------------------------------------------------
+  logic [11:0] scale_x, scale_y;
+  logic        scale_de_d;
+  logic [31:0] scale_frame_count;
+  logic        scale_vsync_d;
+
+  always_ff @(posedge clk or negedge sync_rst_n) begin
+    if (!sync_rst_n) begin
+      scale_x           <= 12'd0;
+      scale_y           <= 12'd0;
+      scale_de_d        <= 1'b0;
+      scale_frame_count <= 32'd0;
+      scale_vsync_d     <= 1'b0;
+    end else if (pipe_en) begin
+      scale_de_d    <= scale_de;
+      scale_vsync_d <= scale_vsync;
+
+      if (scale_de) begin
+        scale_x <= scale_x + 12'd1;
+      end else begin
+        scale_x <= 12'd0;
+        if (scale_de_d) begin
+          scale_y <= scale_y + 12'd1;
+        end
+        if (scale_vsync && !scale_vsync_d) begin
+          scale_frame_count <= scale_frame_count + 32'd1;
+          scale_y           <= 12'd0;
+        end
+      end
+    end
+  end
+
+  // ---------------------------------------------------------------------------
+  // 8. Color, Gamma & Dithering Processing Pipeline
   // ---------------------------------------------------------------------------
   color_top u_color_pipe (
     .clk           (clk),
     .rst_n         (sync_rst_n),
-    .enable        (eff_enable),
+    .enable        (pipe_en),
     .csc_enable    (eff_csc_enable),
     .gamma_mode    (eff_gamma_mode),
     .dither_enable (eff_dither_enable),
-    .frame_count   (frame_count),
+    .frame_count   (scale_frame_count),
     .in_c0         (scale_r),
     .in_c1         (scale_g),
     .in_c2         (scale_b),
-    .pixel_x       (mux_x),
-    .pixel_y       (mux_y),
+    .pixel_x       (scale_x),
+    .pixel_y       (scale_y),
     .in_de         (scale_de),
     .in_hsync      (scale_hsync),
     .in_vsync      (scale_vsync),

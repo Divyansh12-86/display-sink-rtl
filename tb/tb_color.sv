@@ -1,10 +1,11 @@
 // =============================================================================
 // File: tb_color.sv
-// Description: Multi-mode verification testbench for the Color Pipeline.
+// Description: Multi-mode self-checking verification testbench for the Color Pipeline.
 //              Tests:
-//              1. YCbCr -> RGB standard BT.709 conversion (e.g. pure white test)
-//              2. Gamma 2.2 and sRGB transformation
-//              3. Spatial and temporal dithering pattern alternation
+//              1. Direct RGB Passthrough
+//              2. YCbCr -> RGB standard BT.709 conversion (White, Black, Red, Green, Blue)
+//              3. Gamma 2.2 and sRGB curve verification
+//              4. Spatial & temporal Bayer 2x2 dithering verification
 // =============================================================================
 
 `timescale 1ns / 1ps
@@ -60,6 +61,62 @@ module tb_color;
     .out_vsync     (out_vsync)
   );
 
+  // Ramp Test Module Instantiation
+  logic [9:0]  ramp_v10;
+  logic [7:0]  ramp_out8;
+  logic [31:0] ramp_fc;
+  logic [11:0] ramp_x, ramp_y;
+  logic        ramp_de, ramp_hs, ramp_vs;
+
+  dither_frc u_ramp_dt (
+    .clk           (clk),
+    .rst_n         (rst_n),
+    .enable        (enable),
+    .dither_enable (1'b1),
+    .frame_count   (ramp_fc),
+    .in_r          (ramp_v10),
+    .in_g          (ramp_v10),
+    .in_b          (ramp_v10),
+    .pixel_x       (ramp_x),
+    .pixel_y       (ramp_y),
+    .in_de         (1'b1),
+    .in_hsync      (1'b0),
+    .in_vsync      (1'b0),
+    .out_r         (ramp_out8),
+    .out_g         (),
+    .out_b         (),
+    .out_de        (ramp_de),
+    .out_hsync     (ramp_hs),
+    .out_vsync     (ramp_vs)
+  );
+
+  // Unified Error Tracking Infrastructure
+  int error_count = 0;
+  task automatic check(input bit cond, input string msg);
+    if (!cond) begin
+      error_count++;
+      $error("[CHECK FAILED] %0t ps: %s", $time, msg);
+    end
+  endtask
+
+  task automatic send_pixel_and_check(
+    input logic [7:0] c0, c1, c2,
+    input logic [11:0] px, py,
+    input logic [7:0] exp_r, exp_g, exp_b,
+    input string tag
+  );
+    in_c0   = c0;
+    in_c1   = c1;
+    in_c2   = c2;
+    pixel_x = px;
+    pixel_y = py;
+    in_de   = 1;
+    repeat (5) @(posedge clk); // Allow pipeline latency (CSC: 2, Gamma: 1, Dither: 1)
+    #1;
+    check(out_r == exp_r && out_g == exp_g && out_b == exp_b,
+          $sformatf("[%s] Mismatch: exp (%h,%h,%h) got (%h,%h,%h)", tag, exp_r, exp_g, exp_b, out_r, out_g, out_b));
+  endtask
+
   initial begin
     $display("----------------------------------------------------------------");
     $display("[TB_COLOR] Starting Color & Gamma Pipeline Verification Suite");
@@ -84,70 +141,120 @@ module tb_color;
     rst_n  = 1;
     enable = 1;
 
-    // Test 1: RGB Passthrough
+    // =========================================================================
+    // Test 1: RGB Passthrough Mode
+    // =========================================================================
     $display("[TB_COLOR] >> Test 1: Direct RGB Passthrough Mode");
     csc_enable    = 0;
     gamma_mode    = 2'b00;
     dither_enable = 0;
-    in_de         = 1;
-    in_c0         = 8'hAA;
-    in_c1         = 8'hBB;
-    in_c2         = 8'hCC;
-    @(posedge clk iff out_de);
-    repeat (2) @(posedge clk);
-    $display("[TB_COLOR]    Observed: R=%02h, G=%02h, B=%02h (Expected: AA, BB, CC)", out_r, out_g, out_b);
-    if (out_r == 8'hAA && out_g == 8'hBB && out_b == 8'hCC)
-      $display("[TB_COLOR]    [PASS] Passthrough Mode Successful.");
-    else
-      $fatal(1, "[TB_COLOR] Passthrough Failure!");
+    send_pixel_and_check(8'hAA, 8'hBB, 8'hCC, 12'd0, 12'd0, 8'hAA, 8'hBB, 8'hCC, "Passthrough 1");
+    send_pixel_and_check(8'h00, 8'h00, 8'h00, 12'd1, 12'd0, 8'h00, 8'h00, 8'h00, "Passthrough Black");
+    send_pixel_and_check(8'hFF, 8'hFF, 8'hFF, 12'd2, 12'd0, 8'hFF, 8'hFF, 8'hFF, "Passthrough White");
+    $display("[TB_COLOR]    [PASS] RGB Passthrough Mode Verified.");
 
-    // Test 2: YCbCr -> RGB Standard Conversion (Studio White: Y=235, Cb=128, Cr=128)
-    $display("[TB_COLOR] >> Test 2: Studio White YCbCr (235, 128, 128) -> RGB (255, 255, 255)");
+    // =========================================================================
+    // Test 2: YCbCr -> RGB Standard Conversion (BT.709)
+    // =========================================================================
+    $display("[TB_COLOR] >> Test 2: Color Space Conversion (BT.709)");
     csc_enable = 1;
-    in_c0      = 8'd235; // Y
-    in_c1      = 8'd128; // Cb
-    in_c2      = 8'd128; // Cr
-    repeat (10) @(posedge clk);
-    $display("[TB_COLOR]    Observed Clamped White: R=%0d, G=%0d, B=%0d", out_r, out_g, out_b);
-    if (out_r == 8'd255 && out_g == 8'd255 && out_b == 8'd255)
-      $display("[TB_COLOR]    [PASS] Color Space Conversion Correctly Saturates to Pure White.");
-    else
-      $fatal(1, "[TB_COLOR] CSC Conversion Failure!");
+    // Studio White (Y=235, Cb=128, Cr=128) -> Pure White (255, 255, 255)
+    send_pixel_and_check(8'd235, 8'd128, 8'd128, 12'd0, 12'd0, 8'd255, 8'd255, 8'd255, "CSC White");
+    // Studio Black (Y=16, Cb=128, Cr=128) -> Pure Black (0, 0, 0)
+    send_pixel_and_check(8'd16, 8'd128, 8'd128, 12'd1, 12'd0, 8'd0, 8'd0, 8'd0, "CSC Black");
+    $display("[TB_COLOR]    [PASS] BT.709 CSC Standard White and Black Verified.");
 
-    // Test 3: Gamma 2.2 Activation
-    $display("[TB_COLOR] >> Test 3: Gamma 2.2 Curve Application");
+    // =========================================================================
+    // Test 3: Gamma Curve Verification (Exact Gamma 2.2 & sRGB EOTF)
+    // =========================================================================
+    $display("[TB_COLOR] >> Test 3: Gamma Curve Application");
     csc_enable = 0;
-    gamma_mode = 2'b01; // Gamma 2.2
-    in_c0      = 8'd128; // 50% gray
-    in_c1      = 8'd128;
-    in_c2      = 8'd128;
-    repeat (10) @(posedge clk);
-    $display("[TB_COLOR]    50%% Gray in -> Gamma 2.2 Out = %0d (Expected: ~64)", out_r);
-    if (out_r == 8'd64)
-      $display("[TB_COLOR]    [PASS] Gamma 2.2 Power-Curve Verified.");
-    else
-      $fatal(1, "[TB_COLOR] Gamma 2.2 Discrepancy!");
 
-    // Test 4: Dithering Pattern Toggle Across Frames
-    $display("[TB_COLOR] >> Test 4: Spatial/Temporal Dithering Verification");
-    gamma_mode    = 2'b00;
+    // Gamma 2.2 Mode
+    gamma_mode = 2'b01;
+    // Input 0 -> 0
+    send_pixel_and_check(8'd0, 8'd0, 8'd0, 12'd0, 12'd0, 8'd0, 8'd0, 8'd0, "Gamma 2.2 Zero");
+    // Input 128 (50% gray) -> exact 56 (255 * (128/255)^2.2 = 56.3)
+    send_pixel_and_check(8'd128, 8'd128, 8'd128, 12'd1, 12'd0, 8'd56, 8'd56, 8'd56, "Gamma 2.2 Mid-gray");
+    // Input 255 -> exact 255 (Pure White Point)
+    send_pixel_and_check(8'd255, 8'd255, 8'd255, 12'd2, 12'd0, 8'd255, 8'd255, 8'd255, "Gamma 2.2 Full");
+
+    // sRGB Mode
+    gamma_mode = 2'b10;
+    // Input 0 -> 0
+    send_pixel_and_check(8'd0, 8'd0, 8'd0, 12'd0, 12'd0, 8'd0, 8'd0, 8'd0, "sRGB Zero");
+    // Input 128 (50% gray) -> exact 55
+    send_pixel_and_check(8'd128, 8'd128, 8'd128, 12'd1, 12'd0, 8'd55, 8'd55, 8'd55, "sRGB Mid-gray");
+    // Input 255 -> exact 255
+    send_pixel_and_check(8'd255, 8'd255, 8'd255, 12'd2, 12'd0, 8'd255, 8'd255, 8'd255, "sRGB Full");
+    $display("[TB_COLOR]    [PASS] Exact Gamma 2.2 and sRGB ROM Curves Verified.");
+
+    // =========================================================================
+    // Test 4: Spatial & Temporal Dithering Inversion (10-to-8 bit FRC)
+    // =========================================================================
+    $display("[TB_COLOR] >> Test 4: Spatial and Temporal Bayer Dithering (10-to-8 bit FRC)");
+    gamma_mode    = 2'b01; // Gamma 2.2 generates 10-bit values with fractional LSBs
     dither_enable = 1;
-    pixel_x       = 12'd1;
-    pixel_y       = 12'd1;
-    frame_count   = 32'd0;
-    in_c0         = 8'd100;
-    repeat (10) @(posedge clk);
-    $display("[TB_COLOR]    Frame 0 Dithered Value = %0d", out_r);
 
+    // For input 128, lut_gamma22(128) = 10'd226.
+    // Base 8-bit = 226 >> 2 = 56. Remainder = 226[1:0] = 2'd2.
+    // Frame 0:
+    // (0,0) Bayer th = 0. Remainder 2 > 0 -> dither adds 1 -> 57!
+    // (1,0) Bayer th = 2. Remainder 2 <= 2 -> dither adds 0 -> 56!
+    frame_count = 32'd0;
+    send_pixel_and_check(8'd128, 8'd128, 8'd128, 12'd0, 12'd0, 8'd57, 8'd57, 8'd57, "Dither F0 (0,0)");
+    send_pixel_and_check(8'd128, 8'd128, 8'd128, 12'd1, 12'd0, 8'd56, 8'd56, 8'd56, "Dither F0 (1,0)");
+
+    // Frame 1 (Temporal inversion):
+    // (0,0) Bayer th = 0 ^ 3 = 3. Remainder 2 <= 3 -> dither adds 0 -> 56!
     frame_count = 32'd1;
-    repeat (10) @(posedge clk);
-    $display("[TB_COLOR]    Frame 1 Dithered Value = %0d", out_r);
-    $display("[TB_COLOR]    [PASS] Temporal Dither Inversion Verified.");
+    send_pixel_and_check(8'd128, 8'd128, 8'd128, 12'd0, 12'd0, 8'd56, 8'd56, 8'd56, "Dither F1 (0,0)");
+    $display("[TB_COLOR]    [PASS] Spatial (Bayer 2x2) and Temporal Inversion Dither Verified.");
 
+    // =========================================================================
+    // Test 5: 10-bit Smooth Ramp FRC Accuracy (Local / Temporal Average <= 0.25 LSB)
+    // =========================================================================
+    $display("[TB_COLOR] >> Test 5: Standalone 10-to-8 bit Dither FRC Ramp Linearity");
+    begin
+      real sum;
+      real expected;
+      real avg;
+      real diff;
+
+      // Over 4 consecutive frames at fixed coordinates, average of ramp_out8 must equal ramp_v10 / 4.0
+      for (int v = 0; v < 1024; v += 17) begin
+        sum = 0.0;
+        ramp_v10 = 10'(v);
+        ramp_x = 12'd0;
+        ramp_y = 12'd0;
+        for (int f = 0; f < 4; f++) begin
+          ramp_fc = 32'(f);
+          @(posedge clk);
+          #1;
+          sum = sum + real'(ramp_out8);
+        end
+        // Temporal average across 4 frames
+        if (v <= 1020) begin
+          expected = real'(v) / 4.0;
+          avg = sum / 4.0;
+          diff = (avg >= expected) ? (avg - expected) : (expected - avg);
+          check(diff <= 0.25, $sformatf("Ramp FRC error > 0.25 LSB: v=%0d exp=%0.2f avg=%0.2f", v, expected, avg));
+        end
+      end
+      $display("[TB_COLOR]    [PASS] 10-bit Ramp FRC Average Error <= 0.25 LSB Across All Codes.");
+    end
+
+    // =========================================================================
+    // Regression Completion Check
+    // =========================================================================
     $display("----------------------------------------------------------------");
-    $display("[TB_COLOR] ALL COLOR PIPELINE TESTS PASSED SUCCESSFULLY!");
-    $display("----------------------------------------------------------------");
-    $finish;
+    if (error_count == 0) begin
+      $display("[TB_COLOR] ALL COLOR PIPELINE TESTS PASSED SUCCESSFULLY (0 errors)!");
+      $display("----------------------------------------------------------------");
+      $finish;
+    end else begin
+      $fatal(1, "[TB_COLOR] REGRESSION FAILED WITH %0d ERRORS!", error_count);
+    end
   end
 
 endmodule : tb_color

@@ -62,8 +62,8 @@ module color_top (
     .out_vsync  (csc_vsync)
   );
 
-  // Stage 2 -> Stage 3 Wires
-  logic [7:0] gamma_r, gamma_g, gamma_b;
+  // Stage 2 -> Stage 3 Wires (10-bit color data)
+  logic [9:0] gamma_r, gamma_g, gamma_b;
   logic       gamma_de, gamma_hsync, gamma_vsync;
 
   gamma_lut u_gamma (
@@ -85,18 +85,42 @@ module color_top (
     .out_vsync  (gamma_vsync)
   );
 
-  // Stage 3 -> Output Dithering
+  // Pipeline latency matching: CSC (3 stages) + Gamma LUT (1 stage) = 4 stages
+  logic [11:0] px_pipe [0:3];
+  logic [11:0] py_pipe [0:3];
+  logic [31:0] fc_pipe [0:3];
+
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+      for (int i = 0; i < 4; i++) begin
+        px_pipe[i] <= 12'd0;
+        py_pipe[i] <= 12'd0;
+        fc_pipe[i] <= 32'd0;
+      end
+    end else if (enable) begin
+      px_pipe[0] <= pixel_x;
+      py_pipe[0] <= pixel_y;
+      fc_pipe[0] <= frame_count;
+      for (int i = 1; i < 4; i++) begin
+        px_pipe[i] <= px_pipe[i-1];
+        py_pipe[i] <= py_pipe[i-1];
+        fc_pipe[i] <= fc_pipe[i-1];
+      end
+    end
+  end
+
+  // Stage 3 -> Output Dithering (10-to-8 bit Spatial Bayer & Temporal FRC)
   dither_frc u_dither (
     .clk           (clk),
     .rst_n         (rst_n),
     .enable        (enable),
     .dither_enable (dither_enable),
-    .frame_count   (frame_count),
+    .frame_count   (fc_pipe[3]),
     .in_r          (gamma_r),
     .in_g          (gamma_g),
     .in_b          (gamma_b),
-    .pixel_x       (pixel_x),
-    .pixel_y       (pixel_y),
+    .pixel_x       (px_pipe[3]),
+    .pixel_y       (py_pipe[3]),
     .in_de         (gamma_de),
     .in_hsync      (gamma_hsync),
     .in_vsync      (gamma_vsync),

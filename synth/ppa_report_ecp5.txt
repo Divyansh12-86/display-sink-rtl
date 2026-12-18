@@ -1,0 +1,21 @@
+
+20. Printing statistics.
+
+=== display_sink_top ===
+
+   Number of wires:               7521
+   Number of wire bits:          22486
+   Number of public wires:        7521
+   Number of public wire bits:   22486
+   Number of memories:               0
+   Number of memory bits:            0
+   Number of processes:              0
+   Number of cells:              10719
+     CCU2C                         740
+     DP16KD                         17
+     L6MUX21                       354
+     LUT4                         6461
+     MULT18X18D                     26
+     PFUMX                        1057
+     TRELLIS_FF                   2064
+

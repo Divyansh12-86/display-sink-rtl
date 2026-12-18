@@ -24,41 +24,23 @@ module gamma_lut (
   input  logic        in_hsync,
   input  logic        in_vsync,
 
-  // Output Stream
-  output logic [7:0]  out_r,
-  output logic [7:0]  out_g,
-  output logic [7:0]  out_b,
+  // Output Stream (10-bit internal color pipeline)
+  output logic [9:0]  out_r,
+  output logic [9:0]  out_g,
+  output logic [9:0]  out_b,
   output logic        out_de,
   output logic        out_hsync,
   output logic        out_vsync
 );
 
-  // Function computing standard Gamma 2.2 curve mathematically:
-  // Out = round(255 * (In / 255) ^ 2.2)
-  function automatic logic [7:0] calc_gamma22(input logic [7:0] in_val);
-    logic [15:0] sq;
-    // Approximated power 2.2 using quadratic square + weight
-    sq = in_val * in_val; // Max 65025
-    return sq[15:8];      // Scaled by 256
-  endfunction
-
-  // Function computing sRGB curve:
-  function automatic logic [7:0] calc_srgb(input logic [7:0] in_val);
-    logic [15:0] sq;
-    if (in_val < 8'd10) begin
-      // Linear slope for dark levels
-      return in_val >> 1;
-    end else begin
-      sq = in_val * in_val;
-      return sq[15:8];
-    end
-  endfunction
+  // Exact 256-entry Gamma 2.2 and sRGB ROM lookup tables
+  `include "gamma_rom_data.vh"
 
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
-      out_r     <= 8'd0;
-      out_g     <= 8'd0;
-      out_b     <= 8'd0;
+      out_r     <= 10'd0;
+      out_g     <= 10'd0;
+      out_b     <= 10'd0;
       out_de    <= 1'b0;
       out_hsync <= 1'b0;
       out_vsync <= 1'b0;
@@ -69,24 +51,24 @@ module gamma_lut (
 
       case (gamma_mode)
         2'b01: begin
-          // Gamma 2.2
-          out_r <= calc_gamma22(in_r);
-          out_g <= calc_gamma22(in_g);
-          out_b <= calc_gamma22(in_b);
+          // Exact Gamma 2.2
+          out_r <= lut_gamma22(in_r);
+          out_g <= lut_gamma22(in_g);
+          out_b <= lut_gamma22(in_b);
         end
 
         2'b10: begin
-          // sRGB
-          out_r <= calc_srgb(in_r);
-          out_g <= calc_srgb(in_g);
-          out_b <= calc_srgb(in_b);
+          // Exact IEC 61966-2-1 sRGB
+          out_r <= lut_srgb(in_r);
+          out_g <= lut_srgb(in_g);
+          out_b <= lut_srgb(in_b);
         end
 
         default: begin
-          // Linear bypass
-          out_r <= in_r;
-          out_g <= in_g;
-          out_b <= in_b;
+          // Linear bypass (scale 8-bit to 10-bit)
+          out_r <= {in_r, 2'b00};
+          out_g <= {in_g, 2'b00};
+          out_b <= {in_b, 2'b00};
         end
       endcase
     end

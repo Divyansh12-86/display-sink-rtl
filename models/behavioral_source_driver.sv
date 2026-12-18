@@ -23,8 +23,8 @@ module behavioral_source_driver (
   output real         v_col_b_mv
 );
 
-  localparam real V_AVDD_MV = 16000.0; // 16.0 V analog rail
-  localparam real V_COM_MV  = 8000.0;  // 8.0 V common electrode reference
+  localparam real V_AVDD_MV = 15000.0; // 15.0 V analog rail (matches behavioral_pmic.sv)
+  localparam real V_COM_MV  = 6500.0;  // 6.5 V common electrode reference (matches behavioral_pmic.sv)
 
   always @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin

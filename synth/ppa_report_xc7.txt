@@ -1,0 +1,337 @@
+
+20. Printing statistics.
+
+=== $paramod$4157c713a80291f9fb2ffd7dae06bd593036ac03\dp_ram_line_buffer ===
+
+   Number of wires:                  8
+   Number of wire bits:            105
+   Number of public wires:           7
+   Number of public wire bits:      69
+   Number of memories:               0
+   Number of memory bits:            0
+   Number of processes:              0
+   Number of cells:                  1
+     RAMB18E1                        1
+
+=== $paramod$d95cc534502135940de8931c44f684eef756af28\dp_ram_line_buffer ===
+
+   Number of wires:                 23
+   Number of wire bits:            568
+   Number of public wires:           7
+   Number of public wire bits:      73
+   Number of memories:               0
+   Number of memory bits:            0
+   Number of processes:              0
+   Number of cells:                  3
+     RAMB18E1                        3
+
+=== axis_video_rx ===
+
+   Number of wires:               1157
+   Number of wire bits:           2601
+   Number of public wires:          58
+   Number of public wire bits:     985
+   Number of memories:               0
+   Number of memory bits:            0
+   Number of processes:              0
+   Number of cells:               2252
+     CARRY4                         13
+     FDCE                          929
+     INV                           934
+     LUT2                           19
+     LUT3                           34
+     LUT4                            5
+     LUT5                           15
+     LUT6                          301
+     MUXF7                           2
+
+=== color_top ===
+
+   Number of wires:                269
+   Number of wire bits:            625
+   Number of public wires:          45
+   Number of public wire bits:     401
+   Number of memories:               0
+   Number of memory bits:            0
+   Number of processes:              0
+   Number of cells:                451
+     FDCE                          224
+     INV                           224
+     csc_matrix                      1
+     dither_frc                      1
+     gamma_lut                       1
+
+=== csc_matrix ===
+
+   Number of wires:                376
+   Number of wire bits:           1275
+   Number of public wires:          42
+   Number of public wire bits:     402
+   Number of memories:               0
+   Number of memory bits:            0
+   Number of processes:              0
+   Number of cells:                504
+     CARRY4                         14
+     DSP48E1                         5
+     FDCE                          156
+     INV                           160
+     LUT2                           77
+     LUT3                           23
+     LUT4                            7
+     LUT5                           27
+     LUT6                           35
+
+=== display_sink_csr ===
+
+   Number of wires:                140
+   Number of wire bits:            424
+   Number of public wires:          46
+   Number of public wire bits:     236
+   Number of memories:               0
+   Number of memory bits:            0
+   Number of processes:              0
+   Number of cells:                193
+     FDCE                           48
+     FDPE                            5
+     INV                            53
+     LUT2                           11
+     LUT3                            4
+     LUT4                           14
+     LUT5                           17
+     LUT6                           31
+     MUXF7                          10
+
+=== display_sink_top ===
+
+   Number of wires:                250
+   Number of wire bits:            983
+   Number of public wires:         103
+   Number of public wire bits:     495
+   Number of memories:               0
+   Number of memory bits:            0
+   Number of processes:              0
+   Number of cells:                436
+     BUFG                            1
+     CARRY4                         14
+     FDCE                           64
+     IBUF                          116
+     INV                            67
+     LUT2                           15
+     LUT3                           42
+     LUT4                            1
+     LUT5                            2
+     LUT6                           15
+     OBUF                           93
+     axis_video_rx                   1
+     color_top                       1
+     display_sink_csr                1
+     pattern_generator_live          1
+     scaler_top                      1
+     tcon_timing_fsm                 1
+
+=== dither_frc ===
+
+   Number of wires:                102
+   Number of wire bits:            330
+   Number of public wires:          30
+   Number of public wire bits:     183
+   Number of memories:               0
+   Number of memory bits:            0
+   Number of processes:              0
+   Number of cells:                102
+     CARRY4                          6
+     FDCE                           27
+     INV                            30
+     LUT5                           27
+     LUT6                            3
+     MUXF7                           6
+     MUXF8                           3
+
+=== gamma_lut ===
+
+   Number of wires:                409
+   Number of wire bits:            667
+   Number of public wires:          22
+   Number of public wire bits:     113
+   Number of memories:               0
+   Number of memory bits:            0
+   Number of processes:              0
+   Number of cells:                489
+     FDCE                           33
+     INV                            33
+     LUT1                            6
+     LUT2                            3
+     LUT3                           15
+     LUT4                           11
+     LUT5                           23
+     LUT6                          199
+     MUXF7                         124
+     MUXF8                          42
+
+=== horizontal_scaler ===
+
+   Number of wires:               1112
+   Number of wire bits:           3983
+   Number of public wires:          87
+   Number of public wire bits:     991
+   Number of memories:               0
+   Number of memory bits:            0
+   Number of processes:              0
+   Number of cells:               1669
+     $paramod$4157c713a80291f9fb2ffd7dae06bd593036ac03\dp_ram_line_buffer      8
+     CARRY4                         43
+     DSP48E1                        12
+     FDCE                          336
+     FDPE                           10
+     INV                           364
+     LUT2                           78
+     LUT3                          196
+     LUT4                          191
+     LUT5                          139
+     LUT6                           88
+     MUXF7                         179
+     MUXF8                          24
+     polyphase_coeff_rom             1
+
+=== pattern_generator_live ===
+
+   Number of wires:                373
+   Number of wire bits:           1631
+   Number of public wires:          32
+   Number of public wire bits:     276
+   Number of memories:               0
+   Number of memory bits:            0
+   Number of processes:              0
+   Number of cells:                565
+     CARRY4                         41
+     DSP48E1                         5
+     FDCE                           55
+     FDPE                            6
+     INV                           106
+     LUT1                           19
+     LUT2                          105
+     LUT3                           32
+     LUT4                           14
+     LUT5                           37
+     LUT6                           70
+     MUXF7                          54
+     MUXF8                          21
+
+=== polyphase_coeff_rom ===
+
+   Number of wires:                  5
+   Number of wire bits:             44
+   Number of public wires:           5
+   Number of public wire bits:      44
+   Number of memories:               0
+   Number of memory bits:            0
+   Number of processes:              0
+   Number of cells:                 27
+     LUT4                           27
+
+=== scaler_top ===
+
+   Number of wires:                 38
+   Number of wire bits:            192
+   Number of public wires:          37
+   Number of public wire bits:     191
+   Number of memories:               0
+   Number of memory bits:            0
+   Number of processes:              0
+   Number of cells:                 53
+     INV                             2
+     LUT2                            8
+     LUT3                            1
+     LUT4                           11
+     LUT5                            1
+     LUT6                           28
+     horizontal_scaler               1
+     vertical_scaler                 1
+
+=== tcon_timing_fsm ===
+
+   Number of wires:                386
+   Number of wire bits:           1451
+   Number of public wires:          30
+   Number of public wire bits:     378
+   Number of memories:               0
+   Number of memory bits:            0
+   Number of processes:              0
+   Number of cells:                735
+     CARRY4                         46
+     FDCE                          170
+     FDPE                           43
+     INV                           229
+     LUT2                          101
+     LUT3                           10
+     LUT4                           37
+     LUT5                           61
+     LUT6                           36
+     MUXF7                           2
+
+=== vertical_scaler ===
+
+   Number of wires:                454
+   Number of wire bits:           2046
+   Number of public wires:          64
+   Number of public wire bits:     611
+   Number of memories:               0
+   Number of memory bits:            0
+   Number of processes:              0
+   Number of cells:                689
+     $paramod$d95cc534502135940de8931c44f684eef756af28\dp_ram_line_buffer      3
+     CARRY4                         47
+     DSP48E1                         6
+     FDCE                          161
+     INV                           178
+     LUT2                           52
+     LUT3                           55
+     LUT4                            1
+     LUT5                           92
+     LUT6                           90
+     MUXF7                           4
+
+=== design hierarchy ===
+
+   display_sink_top                  1
+     axis_video_rx                   1
+     color_top                       1
+       csc_matrix                    1
+       dither_frc                    1
+       gamma_lut                     1
+     display_sink_csr                1
+     pattern_generator_live          1
+     scaler_top                      1
+       horizontal_scaler             1
+         $paramod$4157c713a80291f9fb2ffd7dae06bd593036ac03\dp_ram_line_buffer      8
+         polyphase_coeff_rom         1
+       vertical_scaler               1
+         $paramod$d95cc534502135940de8931c44f684eef756af28\dp_ram_line_buffer      3
+     tcon_timing_fsm                 1
+
+   Number of wires:               5204
+   Number of wire bits:          18796
+   Number of public wires:         678
+   Number of public wire bits:    6077
+   Number of memories:               0
+   Number of memory bits:            0
+   Number of processes:              0
+   Number of cells:               8159
+     BUFG                            1
+     CARRY4                        224
+     DSP48E1                        28
+     FDCE                         2203
+     FDPE                           64
+     IBUF                          116
+     INV                          2380
+     LUT1                           25
+     LUT2                          469
+     LUT3                          412
+     LUT4                          319
+     LUT5                          441
+     LUT6                          896
+     MUXF7                         381
+     MUXF8                          90
+     OBUF                           93
+     RAMB18E1                       17
+

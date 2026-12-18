@@ -245,6 +245,13 @@ module tb_csr;
     assert(irq == 1'b1) else $fatal(1, "[TB_CSR] IRQ failed to assert after unmasking!");
     $display("[TB_CSR]    [PASS] IRQ line asserted when unmasked!");
 
+    // 3b. Verify write-0 does NOT clear W1C status bit
+    apb_write_reg(ADDR_IRQ_STAT, 32'h0);
+    #5;
+    apb_read_reg(ADDR_IRQ_STAT, read_val);
+    if (read_val[0] !== 1'b1)
+      $fatal(1, "[TB_CSR] IRQ_STAT bit 0 cleared on write-0 (W1C violation)!");
+
     // 4. Clear VSync IRQ via Write-1-to-Clear (W1C)
     apb_write_reg(ADDR_IRQ_STAT, 32'h1);
     #5;

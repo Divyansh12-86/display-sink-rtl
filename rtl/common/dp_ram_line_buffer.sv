@@ -26,15 +26,21 @@ module dp_ram_line_buffer #(
   // Inferred dual-port block RAM
   (* ram_style = "block" *) logic [DATA_WIDTH-1:0] mem [0:MAX_WIDTH-1];
 
+  initial begin
+    for (int i = 0; i < MAX_WIDTH; i++) begin
+      mem[i] = '0;
+    end
+  end
+
   // Port A - Synchronous Write
-  always_ff @(posedge clk) begin
+  always @(posedge clk) begin
     if (we_a) begin
       mem[addr_a] <= wdata_a;
     end
   end
 
   // Port B - Synchronous Read
-  always_ff @(posedge clk) begin
+  always @(posedge clk) begin
     if (re_b) begin
       rdata_b <= mem[addr_b];
     end

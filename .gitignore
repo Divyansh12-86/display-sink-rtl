@@ -6,6 +6,11 @@ vsim.wlf
 *.vpd
 *.fsdb
 obj_dir/
+sim/run_golden/
+sim/build_golden/
+sim/build_verilator/
+__pycache__/
+*.vstf
 .vscode/
 
 # Ignore user custom video files and frame extractions
@@ -17,3 +22,18 @@ media/*.mp4
 media/*.avi
 media/*.mkv
 media/*.mov
+sim/build_new_checks/
+sim/run_new_checks/
+synth/build_timing/
+sim/build_cov/
+sim/run_cov/
+sim/annot/
+sim/crv_*.txt
+sim/build_*/
+sim/run_*/
+sim/annot*/
+sim/color_*.txt
+sim/hs_*.txt
+sim/scaler_*.txt
+sim/*.dat
+*.pyc

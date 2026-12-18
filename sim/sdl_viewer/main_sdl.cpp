@@ -365,10 +365,15 @@ int main(int argc, char** argv) {
 
     std::vector<uint32_t> framebuffer(cur_panel_w * cur_panel_h, 0xFF000000);
 
+    int cur_x = 0;
+    int cur_y = 0;
+
     auto update_panel_dimensions = [&](int w, int h) {
         if (cur_panel_w != w || cur_panel_h != h) {
             cur_panel_w = w;
             cur_panel_h = h;
+            cur_x = 0;
+            cur_y = 0;
             if (texture) SDL_DestroyTexture(texture);
             texture = SDL_CreateTexture(
                 renderer,
@@ -500,8 +505,6 @@ int main(int argc, char** argv) {
     bool running = true;
     SDL_Event event;
 
-    int cur_x = 0;
-    int cur_y = 0;
     bool last_vsync = false;
 
     auto last_fps_time = std::chrono::steady_clock::now();
@@ -589,18 +592,22 @@ int main(int argc, char** argv) {
                     // Refresh Rate Switching
                     case SDLK_4:
                         top->rate_mode = 0; // 24 Hz
+                        cur_x = 0; cur_y = 0;
                         std::cout << "[CONTROL] Refresh Rate -> 24 Hz (Cinema Motion Cadence)\n";
                         break;
                     case SDLK_5:
                         top->rate_mode = 1; // 30 Hz
+                        cur_x = 0; cur_y = 0;
                         std::cout << "[CONTROL] Refresh Rate -> 30 Hz\n";
                         break;
                     case SDLK_6:
                         top->rate_mode = 2; // 45 Hz
+                        cur_x = 0; cur_y = 0;
                         std::cout << "[CONTROL] Refresh Rate -> 45 Hz\n";
                         break;
                     case SDLK_7:
                         top->rate_mode = 3; // 60 Hz
+                        cur_x = 0; cur_y = 0;
                         std::cout << "[CONTROL] Refresh Rate -> 60 Hz (Smooth Motion)\n";
                         break;
 

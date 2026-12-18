@@ -1,0 +1,75 @@
+name: ci
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  schedule:
+    - cron: '0 2 * * *'  # Run nightly at 02:00 UTC
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: Lint, Golden Checks & Verilator Regression
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout Codebase
+        uses: actions/checkout@v4
+
+      - name: Install Toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y verilator python3 python3-numpy yosys
+
+      - name: Strict Verilator Lint (-Wall)
+        run: |
+          cd sim
+          verilator --lint-only -Wall -Wno-DECLFILENAME -f files.f --top-module display_sink_top
+
+      - name: Run Bit-Exact Golden Checks
+        run: |
+          bash scripts/run_golden.sh
+
+      - name: Run Verilator Full Testbench Regressions
+        run: |
+          make -C sim regress-verilator
+
+      - name: Run New Directed Checks
+        run: |
+          bash scripts/run_new_checks.sh
+
+      - name: Verify YOSYS Define Builds (A7)
+        run: |
+          cd sim
+          verilator --binary --timing --assert -DYOSYS -Wno-fatal -Wno-lint -Wno-style -f files.f --top-module tb_tcon -Mdir /tmp/ci_a7_tcon ../tb/tb_tcon.sv
+          /tmp/ci_a7_tcon/Vtb_tcon
+          verilator --binary --timing --assert -DYOSYS -Wno-fatal -Wno-lint -Wno-style -f files.f --top-module tb_top -Mdir /tmp/ci_a7_top ../tb/tb_top.sv
+          /tmp/ci_a7_top/Vtb_top
+
+      - name: Run Docs, Hygiene & README Checkers
+        run: |
+          python3 scripts/golden/check_docs_claims.py
+          python3 scripts/golden/check_repo_hygiene.py
+          python3 scripts/golden/check_readme_commands.py
+
+  nightly:
+    name: Nightly Mutation & Exhaustive Golden Suite
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout Codebase
+        uses: actions/checkout@v4
+
+      - name: Install Toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y verilator python3 python3-numpy yosys
+
+      - name: Run Mutation Bug-Injection Suite
+        run: |
+          bash scripts/run_mutations.sh
+
+      - name: Run Exhaustive Golden Scaler Suite
+        run: |
+          ALL=1 bash scripts/run_golden.sh

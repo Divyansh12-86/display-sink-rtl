@@ -41,82 +41,122 @@ module tcon_timing_fsm
 );
 
   // ---------------------------------------------------------------------------
-  // Dynamic Timing Parameters
+  // Dynamic Timing Parameters (Registered for timing closure)
   // ---------------------------------------------------------------------------
+  /* verilator lint_off UNUSEDSIGNAL */ // Unused members of timing_params_t struct in T-CON FSM datapath
   timing_params_t params;
+  /* verilator lint_on UNUSEDSIGNAL */
 
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
 `ifdef YOSYS
-  always_comb begin
-    case (res_mode)
-      RES_480P: begin
-        params.h_active = 12'd640;
-        params.h_front  = 12'd16;
-        params.h_sync   = 12'd96;
-        params.h_back   = 12'd48;
-        params.h_total  = 12'd800;
-        params.v_active = 12'd480;
-        params.v_front  = 12'd10;
-        params.v_sync   = 12'd2;
-        params.v_back   = 12'd33;
-        params.v_total  = 12'd525;
-        case (rate_mode)
-          RATE_24HZ: params.rate_step = 32'd288390710;
-          RATE_30HZ: params.rate_step = 32'd360488388;
-          RATE_45HZ: params.rate_step = 32'd540732582;
-          RATE_60HZ: params.rate_step = 32'd720976776;
-        endcase
-      end
-      RES_720P: begin
-        params.h_active = 12'd1280;
-        params.h_front  = 12'd110;
-        params.h_sync   = 12'd40;
-        params.h_back   = 12'd220;
-        params.h_total  = 12'd1650;
-        params.v_active = 12'd720;
-        params.v_front  = 12'd5;
-        params.v_sync   = 12'd5;
-        params.v_back   = 12'd20;
-        params.v_total  = 12'd750;
-        case (rate_mode)
-          RATE_24HZ: params.rate_step = 32'd850257744;
-          RATE_30HZ: params.rate_step = 32'd1062822180;
-          RATE_45HZ: params.rate_step = 32'd1594233271;
-          RATE_60HZ: params.rate_step = 32'd2125644361;
-        endcase
-      end
-      RES_1080P: begin
-        params.h_active = 12'd1920;
-        params.h_front  = 12'd88;
-        params.h_sync   = 12'd44;
-        params.h_back   = 12'd148;
-        params.h_total  = 12'd2200;
-        params.v_active = 12'd1080;
-        params.v_front  = 12'd4;
-        params.v_sync   = 12'd5;
-        params.v_back   = 12'd36;
-        params.v_total  = 12'd1125;
-        case (rate_mode)
-          RATE_24HZ: params.rate_step = 32'd1700515489;
-          RATE_30HZ: params.rate_step = 32'd2125644361;
-          RATE_45HZ: params.rate_step = 32'd3188466542;
-          RATE_60HZ: params.rate_step = 32'd4251288723;
-        endcase
-      end
-      default: begin
-        params.h_active = 12'd1920; params.h_front = 12'd88; params.h_sync = 12'd44; params.h_back = 12'd148; params.h_total = 12'd2200;
-        params.v_active = 12'd1080; params.v_front = 12'd4; params.v_sync = 12'd5; params.v_back = 12'd36; params.v_total = 12'd1125;
-        params.rate_step = 32'd4251288723;
-      end
-    endcase
-  end
+      params.h_active  <= 12'd1920;
+      params.h_front   <= 12'd88;
+      params.h_sync    <= 12'd44;
+      params.h_back    <= 12'd148;
+      params.h_total   <= 12'd2200;
+      params.v_active  <= 12'd1080;
+      params.v_front   <= 12'd4;
+      params.v_sync    <= 12'd5;
+      params.v_back    <= 12'd36;
+      params.v_total   <= 12'd1125;
+      params.rate_step <= 32'd4252017623;
 `else
-  assign params = get_timing(res_mode, rate_mode);
+      params <= get_timing(RES_1080P, RATE_60HZ);
 `endif
+    end else if (enable) begin
+`ifdef YOSYS
+      case (res_mode)
+        RES_480P: begin
+          params.h_active <= 12'd640;
+          params.h_front  <= 12'd16;
+          params.h_sync   <= 12'd96;
+          params.h_back   <= 12'd48;
+          params.h_total  <= 12'd800;
+          params.v_active <= 12'd480;
+          params.v_front  <= 12'd10;
+          params.v_sync   <= 12'd2;
+          params.v_back   <= 12'd33;
+          params.v_total  <= 12'd525;
+          case (rate_mode)
+            RATE_24HZ: params.rate_step <= 32'd288621802;
+            RATE_30HZ: params.rate_step <= 32'd360777253;
+            RATE_45HZ: params.rate_step <= 32'd541165879;
+            RATE_60HZ: params.rate_step <= 32'd721554506;
+          endcase
+        end
+        RES_720P: begin
+          params.h_active <= 12'd1280;
+          params.h_front  <= 12'd110;
+          params.h_sync   <= 12'd40;
+          params.h_back   <= 12'd220;
+          params.h_total  <= 12'd1650;
+          params.v_active <= 12'd720;
+          params.v_front  <= 12'd5;
+          params.v_sync   <= 12'd5;
+          params.v_back   <= 12'd20;
+          params.v_total  <= 12'd750;
+          case (rate_mode)
+            RATE_24HZ: params.rate_step <= 32'd850403525;
+            RATE_30HZ: params.rate_step <= 32'd1063004406;
+            RATE_45HZ: params.rate_step <= 32'd1594506609;
+            RATE_60HZ: params.rate_step <= 32'd2126008812;
+          endcase
+        end
+        RES_1080P: begin
+          params.h_active <= 12'd1920;
+          params.h_front  <= 12'd88;
+          params.h_sync   <= 12'd44;
+          params.h_back   <= 12'd148;
+          params.h_total  <= 12'd2200;
+          params.v_active <= 12'd1080;
+          params.v_front  <= 12'd4;
+          params.v_sync   <= 12'd5;
+          params.v_back   <= 12'd36;
+          params.v_total  <= 12'd1125;
+          case (rate_mode)
+            RATE_24HZ: params.rate_step <= 32'd1700807049;
+            RATE_30HZ: params.rate_step <= 32'd2126008812;
+            RATE_45HZ: params.rate_step <= 32'd3189013217;
+            RATE_60HZ: params.rate_step <= 32'd4252017623;
+          endcase
+        end
+        default: begin
+          params.h_active <= 12'd1920; params.h_front <= 12'd88; params.h_sync <= 12'd44; params.h_back <= 12'd148; params.h_total <= 12'd2200;
+          params.v_active <= 12'd1080; params.v_front <= 12'd4; params.v_sync <= 12'd5; params.v_back <= 12'd36; params.v_total <= 12'd1125;
+          params.rate_step <= 32'd4252017623;
+        end
+      endcase
+`else
+      params <= get_timing(res_mode, rate_mode);
+`endif
+    end
+  end
 
   // ---------------------------------------------------------------------------
   // Fractional Pixel Rate Accumulator (Fsys = 150.0 MHz)
   // Acc[32] overflow produces a precise single-cycle pixel_en strobe.
   // ---------------------------------------------------------------------------
+  // Derived thresholds registered once per parameter change (timing: no adders/subtractors in the per-pixel compares).
+  logic [11:0] h_total_m1, v_total_m1, hs_start, hs_end, vs_start, vs_end, cpv_start, cpv_end;
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+      h_total_m1 <= 12'd2199; v_total_m1 <= 12'd1124;
+      hs_start <= 12'd2008;  hs_end <= 12'd2052;
+      vs_start <= 12'd1084;  vs_end <= 12'd1089;
+      cpv_start <= 12'd1924; cpv_end <= 12'd1940;
+    end else begin
+      h_total_m1 <= params.h_total - 12'd1;
+      v_total_m1 <= params.v_total - 12'd1;
+      hs_start   <= params.h_active + params.h_front;
+      hs_end     <= params.h_active + params.h_front + params.h_sync;
+      vs_start   <= params.v_active + params.v_front;
+      vs_end     <= params.v_active + params.v_front + params.v_sync;
+      cpv_start  <= params.h_active + 12'd4;
+      cpv_end    <= params.h_active + 12'd20;
+    end
+  end
+
   logic [32:0] rate_acc;
 
   always_ff @(posedge clk or negedge rst_n) begin
@@ -145,10 +185,10 @@ module tcon_timing_fsm
 
   // Boundary comparison signals
   logic h_line_end;
-  assign h_line_end = (h_cnt == (params.h_total - 12'd1));
+  assign h_line_end = (h_cnt == h_total_m1);
 
   logic v_frame_end;
-  assign v_frame_end = (v_cnt == (params.v_total - 12'd1));
+  assign v_frame_end = (v_cnt == v_total_m1);
 
   // Horizontal and Vertical Raster Scan Counter
   always_ff @(posedge clk or negedge rst_n) begin
@@ -171,11 +211,23 @@ module tcon_timing_fsm
     end
   end
 
-  // Active Coordinates & Data Enable
-  always_comb begin
-    de      = (h_cnt < params.h_active) && (v_cnt < params.v_active);
-    pixel_x = de ? h_cnt : 12'd0;
-    pixel_y = de ? v_cnt : 12'd0;
+  // Active Coordinates & Data Enable (Registered to break TCON -> Pattern/CSR critical path)
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+      de      <= 1'b0;
+      pixel_x <= 12'd0;
+      pixel_y <= 12'd0;
+    end else if (enable && pixel_en) begin
+      if ((h_cnt < params.h_active) && (v_cnt < params.v_active)) begin
+        de      <= 1'b1;
+        pixel_x <= h_cnt;
+        pixel_y <= v_cnt;
+      end else begin
+        de      <= 1'b0;
+        pixel_x <= 12'd0;
+        pixel_y <= 12'd0;
+      end
+    end
   end
 
   // Standard Hsync / Vsync (Active High convention)
@@ -184,11 +236,9 @@ module tcon_timing_fsm
       hsync <= 1'b0;
       vsync <= 1'b0;
     end else if (enable && pixel_en) begin
-      hsync <= (h_cnt >= (params.h_active + params.h_front)) &&
-               (h_cnt <  (params.h_active + params.h_front + params.h_sync));
+      hsync <= (h_cnt >= hs_start) && (h_cnt < hs_end);
 
-      vsync <= (v_cnt >= (params.v_active + params.v_front)) &&
-               (v_cnt <  (params.v_active + params.v_front + params.v_sync));
+      vsync <= (v_cnt >= vs_start) && (v_cnt < vs_end);
     end
   end
 
@@ -203,7 +253,7 @@ module tcon_timing_fsm
       stv <= 1'b0;
     end else if (enable && pixel_en) begin
       // Pulse high on the first line of the vertical sync period
-      stv <= (v_cnt == (params.v_active + params.v_front)) && (h_cnt < 12'd64);
+      stv <= (v_cnt == vs_start) && (h_cnt < 12'd64);
     end
   end
 
@@ -214,8 +264,7 @@ module tcon_timing_fsm
       cpv <= 1'b0;
     end else if (enable && pixel_en) begin
       // Pulse high during middle of horizontal front porch
-      cpv <= (h_cnt >= (params.h_active + 12'd4)) &&
-             (h_cnt <  (params.h_active + 12'd20));
+      cpv <= (h_cnt >= cpv_start) && (h_cnt < cpv_end);
     end
   end
 

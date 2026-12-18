@@ -28,12 +28,9 @@ help:
 	@echo "  make clean          : Remove compilation artifacts and waveform dumps"
 
 lint:
-	@echo "==> [LINT] Running Verilator on display-sink-rtl..."
+	@echo "==> [LINT] Running Verilator strict lint on display-sink-rtl..."
 	$(VERILATOR) --lint-only -Wall \
 		-Wno-DECLFILENAME \
-		-Wno-WIDTHEXPAND \
-		-Wno-WIDTHTRUNC \
-		-Wno-UNUSEDSIGNAL \
 		-f files.f \
 		--top-module display_sink_top
 	@echo "==> [LINT] SUCCESS: Clean lint with zero warnings!"
@@ -89,9 +86,81 @@ sim-csr:
 	@echo "==> [QUESTA] Running CSR simulation..."
 	$(VSIM) -c -do "run -all; quit" tb_csr
 
-regress: sim-pattern sim-tcon sim-scaler sim-color sim-csr sim-top sim-crv
+.PHONY: golden golden-all
+golden:
+	@echo "==> [GOLDEN] Running bit-exact Python golden model checks..."
+	bash ../scripts/run_golden.sh
+
+golden-all:
+	@echo "==> [GOLDEN-ALL] Running all 9 resolution pairs bit-exact checks..."
+	ALL=1 bash ../scripts/run_golden.sh
+
+regress: golden sim-pattern sim-tcon sim-scaler sim-color sim-csr sim-top sim-crv
 	@echo "================================================================"
-	@echo "==> [REGRESSION] ALL 7 TESTBENCHES (INCL CSR & CRV) PASSED!"
+	@echo "==> [REGRESSION] ALL 7 TESTBENCHES & BIT-EXACT GOLDEN CHECKS PASSED!"
+	@echo "================================================================"
+
+# =============================================================================
+# Verilator Native Regression Targets (R11 Compliance)
+# =============================================================================
+V_FLAGS := --binary --timing --assert -Wno-fatal -Wno-lint -Wno-style -f files.f
+
+.PHONY: regress-verilator sim-vlt-pattern sim-vlt-tcon sim-vlt-scaler sim-vlt-color sim-vlt-csr sim-vlt-top sim-vlt-crv
+
+sim-vlt-pattern:
+	@mkdir -p build_verilator/tb_pattern
+	$(VERILATOR) $(V_FLAGS) --top-module tb_pattern -Mdir build_verilator/tb_pattern ../tb/tb_pattern.sv
+	./build_verilator/tb_pattern/Vtb_pattern
+
+sim-vlt-tcon:
+	@mkdir -p build_verilator/tb_tcon
+	$(VERILATOR) $(V_FLAGS) --top-module tb_tcon -Mdir build_verilator/tb_tcon ../tb/tb_tcon.sv
+	./build_verilator/tb_tcon/Vtb_tcon
+
+sim-vlt-scaler:
+	@mkdir -p build_verilator/tb_scaler
+	$(VERILATOR) $(V_FLAGS) --top-module tb_scaler -Mdir build_verilator/tb_scaler ../tb/tb_scaler.sv
+	./build_verilator/tb_scaler/Vtb_scaler
+
+sim-vlt-color:
+	@mkdir -p build_verilator/tb_color
+	$(VERILATOR) $(V_FLAGS) --top-module tb_color -Mdir build_verilator/tb_color ../tb/tb_color.sv
+	./build_verilator/tb_color/Vtb_color
+
+sim-vlt-csr:
+	@mkdir -p build_verilator/tb_csr
+	$(VERILATOR) $(V_FLAGS) --top-module tb_csr -Mdir build_verilator/tb_csr ../tb/tb_csr.sv
+	./build_verilator/tb_csr/Vtb_csr
+
+sim-vlt-top:
+	@mkdir -p build_verilator/tb_top
+	$(VERILATOR) $(V_FLAGS) --top-module tb_top -Mdir build_verilator/tb_top ../tb/tb_top.sv
+	./build_verilator/tb_top/Vtb_top
+
+sim-vlt-crv:
+	@mkdir -p build_verilator/tb_crv_top
+	$(VERILATOR) $(V_FLAGS) --top-module tb_crv_top -Mdir build_verilator/tb_crv_top ../tb/tb_crv_top.sv
+	./build_verilator/tb_crv_top/Vtb_crv_top
+	python3 ../scripts/golden/frame_model.py
+
+sim-vlt-spark-bridge:
+	@mkdir -p build_verilator/tb_spark_bridge
+	$(VERILATOR) $(V_FLAGS) --top-module tb_spark_bridge -Mdir build_verilator/tb_spark_bridge ../tb/tb_spark_bridge.sv
+	./build_verilator/tb_spark_bridge/Vtb_spark_bridge
+
+sim-vlt-poly-rom:
+	@mkdir -p build_verilator/tb_poly_rom
+	$(VERILATOR) $(V_FLAGS) --top-module tb_poly_rom -Mdir build_verilator/tb_poly_rom ../tb/tb_poly_rom.sv
+	./build_verilator/tb_poly_rom/Vtb_poly_rom
+
+sim-vlt-axis-corner:
+	@mkdir -p build_verilator/tb_axis_corner
+	$(VERILATOR) $(V_FLAGS) --top-module tb_axis_corner -Mdir build_verilator/tb_axis_corner ../tb/tb_axis_corner.sv
+	./build_verilator/tb_axis_corner/Vtb_axis_corner
+
+regress-verilator: sim-vlt-pattern sim-vlt-tcon sim-vlt-scaler sim-vlt-color sim-vlt-csr sim-vlt-top sim-vlt-crv sim-vlt-spark-bridge sim-vlt-poly-rom sim-vlt-axis-corner
+	@echo "================================================================"
+	@echo "==> [VERILATOR REGRESSION] ALL TESTBENCHES PASSED IN VERILATOR!"
 	@echo "================================================================"
 
 build-view:
@@ -117,10 +186,9 @@ wave:
 	fi
 
 synth:
-	@echo "==> [YOSYS] Running open-source logic synthesis and PPA characterization..."
-	mkdir -p ../synth
-	cd ../synth && yosys synth.ys
-	@echo "==> [YOSYS] SUCCESS: Synthesis passed. PPA report generated at synth/ppa_report.txt"
+	@echo "==> [YOSYS] Running open-source logic synthesis (ECP5 + Xilinx XC7)..."
+	cd ../synth && yosys -s synth_ecp5.ys && yosys -s synth_xilinx.ys
+	@echo "==> [YOSYS] SUCCESS: Synthesis passed. Reports at synth/ppa_report_ecp5.txt and synth/ppa_report_xc7.txt"
 
 clean:
-	rm -rf work transcript vsim.wlf tcon_waves.vcd obj_dir
+	rm -rf work transcript vsim.wlf tcon_waves.vcd obj_dir run_golden build_golden build_verilator

@@ -129,7 +129,7 @@ module csc_matrix (
   function automatic logic [7:0] clamp_q8(input signed [31:0] val);
     logic signed [15:0] shifted;
     begin
-      shifted = val >>> 8; // Divide by 256
+      shifted = 16'(val >>> 8); // Divide by 256
       if (shifted < 16'sd0)
         clamp_q8 = 8'h00;
       else if (shifted > 16'sd255)

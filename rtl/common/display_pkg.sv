@@ -77,13 +77,13 @@ package display_pkg;
         p.v_back   = 12'd33;
         p.v_total  = 12'd525;
 
-        // Fsys = 150 MHz
+        // Fsys = 150 MHz: step = round(Hz * H_total * V_total / 150e6 * 2^32)
         case (rate)
-          RATE_24HZ: p.rate_step = 32'd288597405;  // 10.080 MHz -> (10.08 / 150) * 2^32
-          RATE_30HZ: p.rate_step = 32'd360746757;  // 12.600 MHz -> (12.60 / 150) * 2^32
-          RATE_45HZ: p.rate_step = 32'd541120135;  // 18.900 MHz -> (18.90 / 150) * 2^32
-          RATE_60HZ: p.rate_step = 32'd721493514;  // 25.200 MHz -> (25.20 / 150) * 2^32
-          default:   p.rate_step = 32'd721493514;
+          RATE_24HZ: p.rate_step = 32'd288621802;  // 10.080 MHz -> 24.000 Hz exact
+          RATE_30HZ: p.rate_step = 32'd360777253;  // 12.600 MHz -> 30.000 Hz exact
+          RATE_45HZ: p.rate_step = 32'd541165879;  // 18.900 MHz -> 45.000 Hz exact
+          RATE_60HZ: p.rate_step = 32'd721554506;  // 25.200 MHz -> 60.000 Hz exact
+          default:   p.rate_step = 32'd721554506;
         endcase
       end
 
@@ -101,11 +101,11 @@ package display_pkg;
         p.v_total  = 12'd750;
 
         case (rate)
-          RATE_24HZ: p.rate_step = 32'd850332354;   // 29.700 MHz
-          RATE_30HZ: p.rate_step = 32'd1062915443;  // 37.125 MHz
-          RATE_45HZ: p.rate_step = 32'd1594373164;  // 55.688 MHz
-          RATE_60HZ: p.rate_step = 32'd2125830886;  // 74.250 MHz
-          default:   p.rate_step = 32'd2125830886;
+          RATE_24HZ: p.rate_step = 32'd850403525;   // 29.700 MHz -> 24.000 Hz exact
+          RATE_30HZ: p.rate_step = 32'd1063004406;  // 37.125 MHz -> 30.000 Hz exact
+          RATE_45HZ: p.rate_step = 32'd1594506609;  // 55.688 MHz -> 45.000 Hz exact
+          RATE_60HZ: p.rate_step = 32'd2126008812;  // 74.250 MHz -> 60.000 Hz exact
+          default:   p.rate_step = 32'd2126008812;
         endcase
       end
 
@@ -123,11 +123,11 @@ package display_pkg;
         p.v_total  = 12'd1125;
 
         case (rate)
-          RATE_24HZ: p.rate_step = 32'd1700664709;  // 59.400 MHz
-          RATE_30HZ: p.rate_step = 32'd2125830886;  // 74.250 MHz
-          RATE_45HZ: p.rate_step = 32'd3188746329;  // 111.375 MHz
-          RATE_60HZ: p.rate_step = 32'd4251661772;  // 148.500 MHz
-          default:   p.rate_step = 32'd4251661772;
+          RATE_24HZ: p.rate_step = 32'd1700807049;  // 59.400 MHz -> 24.000 Hz exact
+          RATE_30HZ: p.rate_step = 32'd2126008812;  // 74.250 MHz -> 30.000 Hz exact
+          RATE_45HZ: p.rate_step = 32'd3189013217;  // 111.375 MHz -> 45.000 Hz exact
+          RATE_60HZ: p.rate_step = 32'd4252017623;  // 148.500 MHz -> 60.000 Hz exact
+          default:   p.rate_step = 32'd4252017623;
         endcase
       end
 
@@ -144,10 +144,10 @@ package display_pkg;
         p.v_sync   = 12'd5;
         p.v_back   = 12'd36;
         p.v_total  = 12'd1125;
-        p.rate_step = 32'd4251661772;
+        p.rate_step = 32'd4252017623;
       end
     endcase
-    return p;
+    get_timing = p;
   endfunction
 
 endpackage : display_pkg

@@ -8,8 +8,14 @@
 
 `timescale 1ns / 1ps
 
+`ifdef YOSYS
+`include "display_defs.vh"
+`endif
+
 module scaler_top
+`ifndef YOSYS
   import display_pkg::*;
+`endif
 (
   input  logic        clk,
   input  logic        rst_n,
@@ -33,7 +39,8 @@ module scaler_top
   output logic [7:0]  out_b,
   output logic        out_de,
   output logic        out_hsync,
-  output logic        out_vsync
+  output logic        out_vsync,
+  output logic        ready_out
 );
 
   // ---------------------------------------------------------------------------
@@ -44,8 +51,18 @@ module scaler_top
   logic [19:0] v_step;
   logic [11:0] target_w;
   logic [11:0] target_h;
+  logic [11:0] src_h;
 
   wire is_passthrough = (src_res == dst_res);
+
+  always_comb begin
+    case (src_res)
+      RES_480P:  src_h = 12'd480;
+      RES_720P:  src_h = 12'd720;
+      RES_1080P: src_h = 12'd1080;
+      default:   src_h = 12'd1080;
+    endcase
+  end
 
   always_comb begin
     case (dst_res)
@@ -132,6 +149,9 @@ module scaler_top
   // ---------------------------------------------------------------------------
   logic [7:0] h_r, h_g, h_b;
   logic       h_de, h_hsync, h_vsync;
+  logic       h_ready_out, v_ready_out;
+
+  assign ready_out = is_passthrough ? 1'b1 : (h_ready_out && v_ready_out);
 
   horizontal_scaler u_h_scale (
     .clk        (clk),
@@ -150,7 +170,8 @@ module scaler_top
     .out_b      (h_b),
     .out_de     (h_de),
     .out_hsync  (h_hsync),
-    .out_vsync  (h_vsync)
+    .out_vsync  (h_vsync),
+    .ready_out  (h_ready_out)
   );
 
   // ---------------------------------------------------------------------------
@@ -170,6 +191,7 @@ module scaler_top
     .in_hsync   (h_hsync),
     .in_vsync   (h_vsync),
     .v_step     (v_step),
+    .src_height (src_h),
     .dst_height (target_h),
     .dst_width  (target_w),
     .out_r      (v_r),
@@ -177,7 +199,8 @@ module scaler_top
     .out_b      (v_b),
     .out_de     (v_de),
     .out_hsync  (v_hsync),
-    .out_vsync  (v_vsync)
+    .out_vsync  (v_vsync),
+    .ready_out  (v_ready_out)
   );
 
   // ---------------------------------------------------------------------------

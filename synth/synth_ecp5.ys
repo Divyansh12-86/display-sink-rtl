@@ -1,7 +1,7 @@
 # ==============================================================================
-# File: synth.ys
-# Description: Automated Yosys Synthesis Script
-# Target: display_sink_top (Full Master Subsystem)
+# File: synth_ecp5.ys
+# Description: Lattice ECP5 FPGA Synthesis Script using Yosys
+# Target Device: Lattice ECP5-85F (CABGA381)
 # ==============================================================================
 
 verilog_defines -DYOSYS
@@ -27,11 +27,7 @@ proc
 opt
 check -assert
 
-# Memory synthesis without unrolling huge arrays into registers
-memory -nomap
-opt
+# Real FPGA target synthesis
+synth_ecp5 -top display_sink_top
 
-# Synthesis & Technology Mapping
-synth -top display_sink_top
-
-tee -o ppa_report.txt stat
+tee -o ppa_report_ecp5.txt stat

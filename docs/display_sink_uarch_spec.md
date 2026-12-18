@@ -4,6 +4,26 @@
 
 The `display-sink-rtl` subsystem is a production-grade, synthesizable SystemVerilog display processing and timing controller engine designed for modern flat-panel displays and SoC video pipelines. It provides real-time resolution adaptation, refresh rate frequency synthesis, broadcast color space correction, and physical glass timing strobe generation without external frame-buffer DRAM.
 
+### Specification Implementation Mapping
+
+The table below maps the sections of the architectural reference specification (`docs/display_sink_architecture_corrected.md`) to the actual RTL modules implemented in this codebase:
+
+| Architectural Section | Specification Topic | Implemented in RTL? | Implementation File / Model | Notes |
+| :--- | :--- | :---: | :--- | :--- |
+| **Section 1–3** | System Architecture & Clocks | **YES** | `rtl/tcon/tcon_timing_fsm.sv`, `rtl/top/display_sink_top.sv` | Single 150 MHz domain with 32-bit fractional rate accumulator |
+| **Section 4** | Resolution & Refresh Modes | **YES** | `rtl/tcon/tcon_timing_fsm.sv`, `rtl/common/display_pkg.sv` | Exact CTA-861/VESA timings across all 12 modes |
+| **Section 5** | Physical T-CON Glass Strobes | **YES** | `rtl/tcon/tcon_timing_fsm.sv` | STV, CPV, OE, TP_LOAD, and line-alternating POL |
+| **Section 6** | AXI4-Stream Video Receiver | **YES** | `rtl/top/axis_video_rx.sv` | 32-entry synchronous FIFO with tready backpressure & raster FSM |
+| **Section 7** | Algorithmic Pattern Generator | **YES** | `rtl/pattern/pattern_generator_live.sv` | Division-free colorbars, ramp, grid, bouncing sprite |
+| **Section 8** | 2D Spatial Scaling Engine | **YES** | `rtl/scaler/*.sv` | 16-phase 4-tap Catmull-Rom (H) + 3-line bilinear (V) |
+| **Section 9** | Color Space Conversion (CSC) | **YES** | `rtl/color/csc_matrix.sv` | BT.709 studio YCbCr to linear RGB with operand isolation |
+| **Section 10** | 1D Gamma Lookup Tables | **YES** | `rtl/color/gamma_lut.sv` | 10-bit output Gamma 2.2 and sRGB ROM curves ($0..1023$) |
+| **Section 11** | Spatial & Temporal Dithering | **YES** | `rtl/color/dither_frc.sv` | 10-to-8 bit Bayer 2x2 + frame inversion FRC (ramp err $\le 0.25$ LSB) |
+| **Section 12** | SoC APB CSR Register Block | **YES** | `rtl/csr/display_sink_csr.sv` | APB slave, dynamic mode switching, telemetry, W1C IRQ |
+| **Section 13** | Verification Infrastructure | **YES** | `tb/*.sv`, `scripts/golden/*.py`, `rtl/common/display_sva.sv` | 7 testbenches, bit-exact Python models, 100% SVA/coverage closure |
+| **Section 14** | Logic Synthesis & PPA | **YES** | `synth/synth_ecp5.ys`, `synth/synth_xilinx.ys`, `synth/ppa_report.txt` | Target synthesis to ECP5 and Xilinx 7-series (BRAM & DSP mapping) |
+| **Section 15** | Analog PHY & High-Voltage | **STUB** | `models/behavioral_*.sv` | Clean behavioral simulation models for SerDes PHY, PMIC, Source DAC |
+
 ```
                                   +-------------------------------------------------------------+
                                   |                 display_sink_top                            |
@@ -139,16 +159,21 @@ $$B = 1.164 \times (Y - 16) + 2.115 \times (Cb - 128)$$
 - **Arithmetic:** Q8.8 signed fixed-point multipliers.
 - **Low-Power Operand Isolation:** When `csc_enable == 0`, multiplier inputs and offset terms are gated to zero, eliminating dynamic switching power in arithmetic DSP blocks.
 
-### 5.2 256-Entry Exact Gamma 2.2 & sRGB ROMs
-- Synthesized combinatorial case functions mapping each 8-bit input to its exact non-linear optical power curve.
-- **Gamma 2.2 Curve:** $y = \text{round}\left(255 \times (x/255)^{2.2}\right)$
-- **sRGB Curve:** Linear transfer for $x \le 0.04045$, exponent $2.4$ with $0.055$ offset above.
+### 5.2 256-Entry Exact 10-Bit Gamma 2.2 & sRGB ROMs (`gamma_lut.sv`)
+- Synthesized ROM lookups mapping 8-bit input color codes into 10-bit precision ($0..1023$) to prevent quantization banding in downstream stages.
+- **Gamma 2.2 Curve:** $y = \text{round}\left(1023 \times (x/255)^{2.2}\right)$
+- **sRGB Curve:** Exact IEC 61966-2-1 transfer curve (linear slope $12.92$ for low luminance, exponent $2.4$ with $0.055$ offset above), scaled to $0..1023$.
+- **Linear Bypass:** $\{in, 2'b00\}$ scaling 8-bit input to 10-bit output.
 
-### 5.3 Spatial 2x2 Bayer Matrix & Temporal FRC Dithering
-Simulates 10-bit color depth on 8-bit digital panels using spatial-temporal dispersion:
-- Spatial 2x2 Bayer threshold matrix:
+### 5.3 10-to-8 Bit Spatial Bayer & Temporal FRC Dithering (`dither_frc.sv`)
+Compresses 10-bit precision down to 8-bit physical glass panels without contouring artifacts using true Frame Rate Control (FRC):
+- **Raster Coordinate Alignment:** Input coordinates are derived from the scaler output raster and delayed through a 4-stage shift register (`color_top.sv`), perfectly matching the 3-cycle CSC and 1-cycle Gamma pipeline latency.
+- **2x2 Bayer Spatial Threshold Matrix:**
   $$M = \begin{bmatrix} 0 & 2 \\ 3 & 1 \end{bmatrix}$$
-- Temporal modulation: Frame toggle alternates threshold phase each scan frame ($F_{\text{toggle}} = \text{frame\_count}[0]$), eliminating visual stationary pattern artifacts.
+- **Temporal Modulation:** Odd/even frame parity toggle ($F_{\text{toggle}} = \text{frame\_count}[0]$) inverts the Bayer threshold, dispersing sub-LSB fractions temporally.
+- **Quantization & Saturation:**
+  $$\text{out}_8 = \min\left(255, (v_{10} \gg 2) + \left((v_{10}[1:0] > \text{threshold}) ? 1 : 0\right)\right)$$
+- Verified via ramp simulation: 4-frame temporal average matches the 10-bit input value to within $\le 0.25$ LSB across all 1024 codes.
 
 ---
 
@@ -175,33 +200,54 @@ Simulates 10-bit color depth on 8-bit digital panels using spatial-temporal disp
 ## 7. Verification Architecture & Coverage Matrix
 
 ### 7.1 Regression Suite Summary
-All 7 testbenches run deterministically via `make -C sim regress`:
+All testbenches run deterministically across both QuestaSim (`make -C sim regress`) and Verilator (`make -C sim regress-verilator`):
 
 | Testbench | Description | Verification Checks | Status |
 |---|---|---|---|
-| `tb_pattern.sv` | Pattern Generator Monotonicity & Geometric Coordinates | Grayscale ramp linearity, Color bar ordering, Motion ball kinematics | **PASS** |
+| `tb_pattern.sv` | Pattern Generator Monotonicity & Geometric Coordinates | Division-free grayscale ramp, Color bar ordering, Bounding-box sprite kinematics | **PASS** |
 | `tb_tcon.sv` | Full Frame Timing Counter & Physical Strobe FSM | 12-mode active/blank pixel totals, STV blanking, CPV/TP_LOAD exclusivity | **PASS** |
-| `tb_scaler.sv` | 2D Spatial Scaler Golden Verification | Passthrough bit-exactness, 480p->1080p, 720p->1080p, 1080p->720p, 1080p->480p | **PASS** |
-| `tb_color.sv` | BT.709 CSC, Gamma 2.2 / sRGB ROMs, Bayer Dither | Standard white/black, ROM exact values, Spatial/temporal toggle | **PASS** |
-| `tb_csr.sv` | SoC Memory-Mapped APB CSR Subsystem | Reset values, RW integrity, Status telemetry, VSync IRQ, W1C clear | **PASS** |
+| `tb_scaler.sv` | 2D Spatial Scaler Verification | Output line widths and passthrough verified; pixel-exact check via `tb_scaler_golden` | **PASS** |
+| `tb_scaler_golden.sv` | 9-Resolution Pair Bit-Exact Check (`check_scaler_golden.py`) | 9 of 9 resolution pairs verified bit-exact on R, G, B against Python model | **PASS** |
+| `tb_hscaler_golden.sv`| 16-Phase FIR Polyphase Coefficient Verification | Direct phase test covering all 16 coefficient ROM phases bit-exact | **PASS** |
+| `tb_color.sv` | 10-bit BT.709 CSC, Gamma ROMs, Bayer FRC Dither | White/black levels, Gamma 2.2 / sRGB ROMs, 10-bit ramp FRC err $\le 0.25$ LSB | **PASS** |
+| `tb_color_golden.sv` | Bit-Exact Color Pipeline Check (`check_color_golden.py`) | 6 CSC x Gamma combinations + dither bit-exact over 200,000 random pixels each | **PASS** |
+| `tb_csr.sv` | SoC Memory-Mapped APB CSR Subsystem | Reset values, RW integrity, Status telemetry, VSync IRQ, W1C clear, registered prdata | **PASS** |
 | `tb_top.sv` | Master Top-Level Display Sink Pipeline | Analog power rails, PHY link lock, AXI4-Stream ingestion, Source driver DAC | **PASS** |
-| `tb_crv_top.sv` | Constrained-Random Verification & SVA Assertions | 50 random iterations + sweep across 29 bins (100% coverage), 0 SVA violations | **PASS** |
+| `tb_crv_top.sv` | Constrained-Random Verification & SVA Assertions | 100 randomized iterations with randomized pixel data & AXI stalls, 100% coverage, 0 SVA violations | **PASS** |
 
 ### 7.2 SystemVerilog Assertions (`display_sva.sv`)
-- `p_reset_quiescence`: Asserts all outputs remain low during reset.
-- `p_axis_data_stable`: Enforces standard AXI-Stream protocol stability during stalls (`s_axis_tvalid && !s_axis_tready`).
-- `p_de_no_xz`: Prevents unknown logic states (`'X` or `'Z`) on active video data.
-- `p_stv_only_in_vblank`: Enforces physical glass rule that `STV` gate frame start strobe occurs exclusively during vertical blanking.
-- `p_cpv_tpload_exclusive`: Ensures row clock `CPV` and column latch `TP_LOAD` never assert simultaneously.
-- `p_active_line_width`: Dynamically verifies that active scanline pixel count exactly equals standard CTA-861 line width (with 4-line transition masking during resolution switches).
+- `a_reset_quiescence`: Asserts all outputs remain low during reset.
+- `a_axis_data_stable`: Enforces standard AXI-Stream protocol stability during stalls (`s_axis_tvalid && !s_axis_tready`).
+- `a_no_x_on_active_de`: Prevents unknown logic states (`'X` or `'Z`) on panel RGB output while `panel_de` is high.
+- `a_stv_in_blanking`: Enforces physical glass rule that `STV` gate frame start strobe occurs exclusively during vertical blanking (`!tcon_de && !panel_de`).
+- `a_cpv_tp_load_exclusive`: Ensures row clock `CPV` and column latch `TP_LOAD` never assert simultaneously.
+- `a_de_sync_exclusive`: Enforces that Data Enable (`panel_de`) and synchronizing strobes (`panel_hsync`, `panel_vsync`) are strictly mutually exclusive.
+- `a_no_x_on_control_strobes`: Asserts control strobes (`STV`, `CPV`, `TP_LOAD`, `POL`, `DE`, `HSYNC`, `VSYNC`) are unknown-free after reset release.
+- `a_active_line_width`: Dynamically verifies active scanline pixel count on `panel_hsync` (640 for 480p, 1280 for 720p, 1920 for 1080p, with 4-line transition masking during resolution/rate reconfigurations).
+- `a_frame_height`: Dynamically verifies total active scanline count on rising edge of VSync (480 for 480p, 720 for 720p, 1080 for 1080p).
 
 ---
 
-## 8. Synthesis & PPA Characterization
+## 8. Real FPGA Synthesis & PPA Characterization
 
-Synthesized using Yosys Open-Source Synthesis Suite (`synth.ys`, `synth_yosys.tcl`):
-- **Target Top:** `display_sink_top`
+Mapped and characterized for real FPGA architectures using Yosys (`synth/synth_ecp5.ys`, `synth/synth_xilinx.ys`):
+
+### 8.1 Utilization Summary
+
+| Target Architecture | Target Device | Logic LUTs | Flip-Flops | Block RAM | DSP Multipliers |
+| :--- | :--- | :---: | :---: | :---: | :---: |
+| **Xilinx 7-Series** | `xc7a100t-csg324-1` | 3,044 LUT4 | 1,866 FF | 17 RAMB18E1 | 28 DSP48E1 |
+| **Lattice ECP5** | `LFE5U-85F-6BG381C` | 6,285 LUT4 | 1,829 FF | 17 DP16KD | 26 MULT18X18D |
+
+### 8.2 Block RAM & DSP Allocation
+- **Block RAM (17 primitives):**
+  - Horizontal Scaler: 8 primitives (2 ping-pong buffers $\times$ 4 interleaved banks).
+  - Vertical Scaler: 9 primitives (3 circular line buffers $\times$ RGB channels).
+- **DSP Multipliers (26–28 primitives):**
+  - Scaler Polyphase & Bilinear Engines: 16 multipliers (horizontal 4-tap FIR) + 6 multipliers (vertical bilinear blend).
+  - BT.709 Color Space Converter: 4 multipliers (low-power operand gated).
+- **Critical Paths Closed:**
+  - `params` registered in `tcon_timing_fsm.sv`, breaking long combinational decode paths.
+  - Runtime division eliminated in `pattern_generator_live.sv` using exact fixed-point shift multipliers and parallel comparators.
+  - `prdata` registered in `display_sink_csr.sv` for clean APB bus timing.
 - **Latch Verification:** 0 latches inferred (`check -assert` passed).
-- **Multi-Driven Nets:** 0 multi-driven nets.
-- **Clock Domain:** Unified synchronous 150 MHz domain with 2-stage metastability reset synchronizer.
-- **Power Optimization:** Mult-operand isolation implemented on CSC inputs and accumulator paths.

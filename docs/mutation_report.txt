@@ -1,0 +1,70 @@
+== baseline (unmutated copy must pass) ==
+  baseline csc_coeff: pass
+  baseline bayer_matrix: pass
+  baseline scaler_coeff_phase8: pass
+  baseline dither_align: pass
+  baseline no_backpressure: pass
+  baseline refresh_1pct: pass
+  baseline synth_constants: pass
+  baseline scoreboard_csc: pass
+  baseline rx_liveness: pass
+  baseline tcon_hsync_width: pass
+  baseline scaler_row_width: pass
+  baseline apb_w1c: pass
+  baseline scoreboard_srgb: pass
+  baseline scoreboard_downscale_1080_480: pass
+  baseline spark_bridge_addr: pass
+  baseline poly_rom_coeff: pass
+  baseline dither_fc_align: pass
+  baseline spark_bridge_alias: pass
+  baseline spark_bridge_error: pass
+  baseline c1_unexpected_sof: pass
+  baseline c2_backpressure_b2b: pass
+  baseline c3_midframe_reset: pass
+== mutations (each must be caught) ==
+  csc_coeff: caught
+  bayer_matrix: caught
+  scaler_coeff_phase8: caught
+  dither_align: caught
+  no_backpressure: caught
+  refresh_1pct: caught
+  synth_constants: caught
+  scoreboard_csc: caught
+  rx_liveness: caught
+  tcon_hsync_width: caught
+  scaler_row_width: caught
+  apb_w1c: caught
+  scoreboard_srgb: caught
+  scoreboard_downscale_1080_480: caught
+  spark_bridge_addr: caught
+  poly_rom_coeff: caught
+  dither_fc_align: caught
+  spark_bridge_alias: caught
+  spark_bridge_error: caught
+  c1_unexpected_sof: caught
+  c2_backpressure_b2b: caught
+  c3_midframe_reset: caught
+== summary ==
+  csc_coeff              caught
+  bayer_matrix           caught
+  scaler_coeff_phase8    caught
+  dither_align           caught
+  no_backpressure        caught
+  refresh_1pct           caught
+  synth_constants        caught
+  scoreboard_csc         caught
+  rx_liveness            caught
+  tcon_hsync_width       caught
+  scaler_row_width       caught
+  apb_w1c                caught
+  scoreboard_srgb        caught
+  scoreboard_downscale_1080_480 caught
+  spark_bridge_addr      caught
+  poly_rom_coeff         caught
+  dither_fc_align        caught
+  spark_bridge_alias     caught
+  spark_bridge_error     caught
+  c1_unexpected_sof      caught
+  c2_backpressure_b2b    caught
+  c3_midframe_reset      caught
+[RUN_MUTATIONS] ALL MUTATIONS CAUGHT
